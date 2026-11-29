@@ -1,3 +1,4 @@
+using CarRental.Application.Common;
 using CarRental.Application.Modules.Customers;
 using CarRental.Domain.Common;
 using Microsoft.EntityFrameworkCore;
@@ -40,4 +41,14 @@ public class CustomerRepository : ICustomerRepository
 
     public Task<int> CountActiveAdminsAsync()
         => _context.Customers.CountAsync(c => c.Role == UserRole.Admin && !c.IsLocked);
+
+    public Task LockAdminChangesAsync()
+        => _context.Database.ExecuteSqlRawAsync("""
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock
+                @Resource = N'CarRental.AdminChanges', @LockMode = N'Exclusive',
+                @LockOwner = N'Transaction', @LockTimeout = 10000;
+            IF @result < 0
+                THROW 50001, 'Could not lock account administration.', 1;
+            """);
 }

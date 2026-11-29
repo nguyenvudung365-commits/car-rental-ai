@@ -12,7 +12,13 @@ public class UserAdminServiceTests
     private readonly Mock<IUnitOfWork> _uow = new();
     private readonly Mock<ICurrentUser> _me = new();
 
-    public UserAdminServiceTests() => _me.SetupGet(m => m.UserId).Returns(1);
+    public UserAdminServiceTests()
+    {
+        _me.SetupGet(m => m.UserId).Returns(1);
+        Add(1, UserRole.Admin);
+        _uow.Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<Task<int>>>(), It.IsAny<CancellationToken>()))
+            .Returns((Func<Task<int>> action, CancellationToken _) => action());
+    }
 
     private UserAdminService Svc()
     {
@@ -92,6 +98,17 @@ public class UserAdminServiceTests
         _repo.Setup(r => r.CountActiveAdminsAsync()).ReturnsAsync(1);
         var ex = await Assert.ThrowsAsync<ConflictException>(() => Svc().LockAsync(2, new LockUserRequest("vi phạm")));
         Assert.Equal("LAST_ADMIN", ex.Code);
+    }
+
+    [Fact]
+    public async Task Lock_WhenActingAdminHasBeenDemoted_RejectsMutation()
+    {
+        Add(1, UserRole.Staff);
+        var target = Add(2, UserRole.Customer);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => Svc().LockAsync(2, new LockUserRequest("vi phạm")));
+        Assert.False(target.IsLocked);
+        _uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

@@ -14,4 +14,5 @@ public interface ICustomerRepository
 
     Task<(List<CustomerEntity> Items, int TotalCount)> SearchAsync(UserRole? role, string? search, bool? isLocked, int page, int pageSize);
     Task<int> CountActiveAdminsAsync();
+    Task LockAdminChangesAsync();
 }
