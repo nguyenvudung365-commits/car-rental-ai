@@ -139,7 +139,12 @@ public class AuditSaveChangesInterceptor : SaveChangesInterceptor
                     break;
             }
 
-            if (name == "PasswordHash") { oldValue = oldValue is null ? null : "***"; newValue = newValue is null ? null : "***"; }
+            if (name is "PasswordHash" or "IdentityNumber" or "Address" or "PhoneNumber" or "Email"
+                || (entry.Entity is CustomerDocument && name is "Number" or "FrontKey" or "BackKey"))
+            {
+                oldValue = oldValue is null ? null : "***";
+                newValue = newValue is null ? null : "***";
+            }
             if (name == "Status" && entry.State == EntityState.Modified) statusChanged = true;
             changes[name] = [oldValue, newValue];
         }

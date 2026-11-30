@@ -48,44 +48,56 @@ public class UserAdminService : IUserAdminService
         return ToDto(staff);
     }
 
-    public async Task ChangeRoleAsync(int id, ChangeRoleRequest request)
+    public Task ChangeRoleAsync(int id, ChangeRoleRequest request)
     {
         if (!Enum.IsDefined(request.Role))
             throw new BadRequestException("INVALID_ROLE", "Vai trò không hợp lệ.");
-        var user = await GetAsync(id);
-        if (user.Id == _currentUser.UserId)
-            throw new ConflictException("SELF_CHANGE", "Không thể tự đổi vai trò của chính mình.");
-        if (user.Role == UserRole.Admin && request.Role != UserRole.Admin)
-            await EnsureNotLastAdminAsync();
-
-        user.Role = request.Role;
-        await _unitOfWork.SaveChangesAsync();
+        return UpdateAccountAsync(id, async user =>
+        {
+            if (user.Id == _currentUser.UserId)
+                throw new ConflictException("SELF_CHANGE", "Không thể tự đổi vai trò của chính mình.");
+            if (user.Role == UserRole.Admin && !user.IsLocked && request.Role != UserRole.Admin)
+                await EnsureNotLastAdminAsync();
+            user.Role = request.Role;
+        });
     }
 
-    public async Task LockAsync(int id, LockUserRequest request)
+    public Task LockAsync(int id, LockUserRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Reason))
             throw new BadRequestException("REASON_REQUIRED", "Cần nhập lý do khóa tài khoản.");
-        var user = await GetAsync(id);
-        if (user.Id == _currentUser.UserId)
-            throw new ConflictException("SELF_LOCK", "Không thể tự khóa tài khoản của chính mình.");
-        if (user.Role == UserRole.Admin && !user.IsLocked)
-            await EnsureNotLastAdminAsync();
-
-        user.IsLocked = true;
-        user.LockedAt = DateTime.UtcNow;
-        user.LockReason = request.Reason.Trim();
-        await _unitOfWork.SaveChangesAsync();
+        return UpdateAccountAsync(id, async user =>
+        {
+            if (user.Id == _currentUser.UserId)
+                throw new ConflictException("SELF_LOCK", "Không thể tự khóa tài khoản của chính mình.");
+            if (user.Role == UserRole.Admin && !user.IsLocked)
+                await EnsureNotLastAdminAsync();
+            user.IsLocked = true;
+            user.LockedAt = DateTime.UtcNow;
+            user.LockReason = request.Reason.Trim();
+        });
     }
 
-    public async Task UnlockAsync(int id)
-    {
-        var user = await GetAsync(id);
-        user.IsLocked = false;
-        user.LockedAt = null;
-        user.LockReason = null;
-        await _unitOfWork.SaveChangesAsync();
-    }
+    public Task UnlockAsync(int id)
+        => UpdateAccountAsync(id, user =>
+        {
+            user.IsLocked = false;
+            user.LockedAt = null;
+            user.LockReason = null;
+            return Task.CompletedTask;
+        });
+
+    private Task UpdateAccountAsync(int id, Func<CustomerEntity, Task> update)
+        => _unitOfWork.ExecuteInTransactionAsync(async () =>
+        {
+            await _customers.LockAdminChangesAsync();
+            if (_currentUser.UserId is not int actorId ||
+                await _customers.GetByIdAsync(actorId) is not { Role: UserRole.Admin, IsLocked: false })
+                throw new ForbiddenException("ADMIN_NOT_ACTIVE", "Tài khoản quản trị không còn hiệu lực.");
+
+            await update(await GetAsync(id));
+            return await _unitOfWork.SaveChangesAsync();
+        });
 
     private async Task<CustomerEntity> GetAsync(int id)
         => await _customers.GetByIdAsync(id) ?? throw new NotFoundException("Không tìm thấy tài khoản.");

@@ -1,3 +1,4 @@
+using CarRental.Application.Common;
 using CarRental.Application.Modules.Customers;
 using CarRental.Domain.Common;
 using CarRental.Domain.Modules.Audit;
@@ -7,6 +8,7 @@ using CarRental.Infrastructure.Persistence;
 using CarRental.Infrastructure.Persistence.Repository;
 using CarRental.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Moq;
 
 namespace CarRental.Tests.Integration;
 
@@ -105,6 +107,66 @@ public sealed class AuditAndBlacklistDbTests : IClassFixture<TempDb>
             Assert.DoesNotContain("hash-goc", l.Changes);
             Assert.DoesNotContain("hash-moi-bi-mat", l.Changes);
         }
+    }
+
+    [LocalDbFact]
+    public async Task Audit_IdentityAndDocumentValues_AreMasked()
+    {
+        await using var db = _db.NewContext(new FakeActor());
+        var customer = NewCustomer(cccd: "123456789012");
+        customer.Address = "private-home-address";
+        db.Customers.Add(customer);
+        await db.SaveChangesAsync();
+        var doc = new CustomerDocument
+        {
+            CustomerId = customer.Id, Type = DocumentType.BangLai, Number = "987654321012",
+            FrontKey = "private/license-front.webp", BackKey = "private/license-back.webp"
+        };
+        db.Add(doc);
+        await db.SaveChangesAsync();
+        customer.IdentityNumber = null;
+        await db.SaveChangesAsync();
+
+        var customerLogs = await Logs("Customer", customer.Id.ToString());
+        Assert.Equal(2, customerLogs.Count);
+        Assert.Contains("\"IdentityNumber\":[null,\"***\"]", customerLogs[0].Changes);
+        Assert.Contains("\"IdentityNumber\":[\"***\",null]", customerLogs[1].Changes);
+        foreach (var log in customerLogs)
+        {
+            Assert.Contains("\"IdentityNumber\"", log.Changes);
+            Assert.DoesNotContain("123456789012", log.Changes);
+            Assert.DoesNotContain("private-home-address", log.Changes);
+        }
+        var document = Assert.Single(await Logs("CustomerDocument", doc.Id.ToString()));
+        Assert.Contains("\"Number\"", document.Changes);
+        Assert.DoesNotContain("987654321012", document.Changes);
+        Assert.DoesNotContain("private/license-", document.Changes);
+    }
+
+    [LocalDbFact]
+    public async Task AdminChanges_ConcurrentRequests_CannotDeactivateBothAdmins()
+    {
+        await using var setup = _db.NewContext();
+        var first = NewCustomer();
+        var second = NewCustomer();
+        first.Role = second.Role = UserRole.Admin;
+        setup.AddRange(first, second);
+        await setup.SaveChangesAsync();
+
+        await using var db1 = _db.NewContext();
+        await using var db2 = _db.NewContext();
+        var hasher = Mock.Of<IPasswordHasher>();
+        var service1 = new UserAdminService(new CustomerRepository(db1), hasher, db1, new FakeActor { UserId = first.Id });
+        var service2 = new UserAdminService(new CustomerRepository(db2), hasher, db2, new FakeActor { UserId = second.Id });
+
+        var outcomes = await Task.WhenAll(
+            Record.ExceptionAsync(() => service1.LockAsync(second.Id, new LockUserRequest("test"))),
+            Record.ExceptionAsync(() => service2.ChangeRoleAsync(first.Id, new ChangeRoleRequest(UserRole.Staff))));
+
+        Assert.Single(outcomes, e => e is null);
+        Assert.Equal("ADMIN_NOT_ACTIVE", Assert.IsType<ForbiddenException>(Assert.Single(outcomes, e => e is not null)).Code);
+        Assert.Equal(1, await setup.Customers.CountAsync(c =>
+            (c.Id == first.Id || c.Id == second.Id) && c.Role == UserRole.Admin && !c.IsLocked));
     }
 
     [LocalDbFact]
