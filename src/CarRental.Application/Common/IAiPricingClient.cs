@@ -7,7 +7,8 @@ public sealed record PredictPriceRequest(
     int RentalDays,
     decimal BasePricePerDay,
     DateTime StartDate,
-    string? CorrelationId = null);
+    string? CorrelationId = null,
+    double? DemandRatio = null);
 
 public sealed record PredictPriceResult(decimal PredictedPrice, bool IsFallback);
 

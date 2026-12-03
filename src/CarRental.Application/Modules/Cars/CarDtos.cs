@@ -21,7 +21,9 @@ public record CarDto(
     int? ManufactureYear = null,
     decimal SecurityDeposit = 0,
     int? BranchId = null,
-    decimal? PricePerHour = null);
+    decimal? PricePerHour = null,
+    double? AverageRating = null,
+    int ReviewCount = 0);
 
 public record CarImageDto(int Id, string FilePath, bool IsPrimary);
 
@@ -72,4 +74,16 @@ public record CarFilterRequest(
     DateTime? AvailableFrom = null,
     DateTime? AvailableTo = null,
     bool IncludePending = false,
-    int? BranchId = null); // service tự đặt theo vai trò, giá trị từ query bị ghi đè
+    int? BranchId = null, // service tự đặt theo vai trò, giá trị từ query bị ghi đè
+    string? Brand = null,
+    Transmission? Transmission = null,
+    FuelType? FuelType = null,
+    int? MinSeats = null,
+    int? MaxSeats = null,
+    string? SortBy = null) // price_asc | price_desc | rating | newest; trống = theo Id
+{
+    public static readonly string[] SortOptions = ["price_asc", "price_desc", "rating", "newest"];
+}
+
+/// <summary>Xe tương tự kèm điểm giống nhau (càng cao càng giống) và lý do để hiển thị.</summary>
+public record SimilarCarDto(CarDto Car, double Score, IReadOnlyList<string> Reasons);

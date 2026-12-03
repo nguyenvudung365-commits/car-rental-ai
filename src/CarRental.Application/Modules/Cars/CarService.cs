@@ -13,10 +13,13 @@ public class CarService : ICarService
     private readonly IFileStorageService _fileStorageService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPricingRepository? _pricing;
+    private readonly ICarCatalogQuery? _catalog;
 
-    public CarService(ICarRepository carRepository, IFileStorageService fileStorageService, IUnitOfWork unitOfWork, IPricingRepository? pricing = null)
+    public CarService(ICarRepository carRepository, IFileStorageService fileStorageService, IUnitOfWork unitOfWork, IPricingRepository? pricing = null,
+        ICarCatalogQuery? catalog = null)
     {
         _pricing = pricing;
+        _catalog = catalog;
         _carRepository = carRepository;
         _fileStorageService = fileStorageService;
         _unitOfWork = unitOfWork;
@@ -28,16 +31,51 @@ public class CarService : ICarService
             throw new ValidationAppException("Cần nhập đủ cả ngày nhận và ngày trả khi lọc xe còn trống.");
         if (filter.AvailableFrom.HasValue && filter.AvailableTo <= filter.AvailableFrom)
             throw new ValidationAppException("Ngày trả phải sau ngày nhận.");
+        if (filter.MinSeats is < 1 or > 16 || filter.MaxSeats is < 1 or > 16)
+            throw new ValidationAppException("Số chỗ phải từ 1 đến 16.");
+        if (filter.MinSeats.HasValue && filter.MaxSeats.HasValue && filter.MinSeats > filter.MaxSeats)
+            throw new ValidationAppException("Số chỗ tối thiểu phải nhỏ hơn hoặc bằng số chỗ tối đa.");
+        if (!string.IsNullOrEmpty(filter.SortBy) && !CarFilterRequest.SortOptions.Contains(filter.SortBy))
+            throw new ValidationAppException("INVALID_SORT", $"SortBy chỉ nhận: {string.Join(", ", CarFilterRequest.SortOptions)}.");
 
         var (items, total) = await _carRepository.GetFilteredAsync(filter with { IncludePending = includePending });
-        return (items.Select(ToDto).ToList(), total);
+        return (await WithRatingsAsync(items), total);
     }
 
     public async Task<CarDto?> GetByIdAsync(int id, bool includePending = true)
     {
         var car = await _carRepository.GetByIdAsync(id, includeImages: true);
         if (car is null || (car.Status == CarStatus.ChoDuyet && !includePending)) return null;
-        return ToDto(car);
+        return (await WithRatingsAsync([car]))[0];
+    }
+
+    public async Task<List<string>> GetBrandsAsync()
+        => _catalog is null ? [] : await _catalog.GetBrandsAsync();
+
+    public async Task<List<SimilarCarDto>> GetSimilarAsync(int carId, int take = 4, bool includePending = false)
+    {
+        var car = await _carRepository.GetByIdAsync(carId);
+        if (car is null || (car.Status == CarStatus.ChoDuyet && !includePending))
+            throw new NotFoundException("Car", carId);
+
+        var (pool, _) = await _carRepository.GetFilteredAsync(
+            new CarFilterRequest(null, null, null, CarStatus.SanSang, 1, 500));
+        var candidates = pool.Where(c => c.Id != carId).ToList();
+        var ratings = _catalog is null ? new() : await _catalog.GetRatingsAsync(candidates.Select(c => c.Id));
+
+        return candidates
+            .Select(c => (Car: c, Sim: SimilarCars.Score(car, c, ratings.GetValueOrDefault(c.Id))))
+            .Where(x => x.Sim.Score >= SimilarCars.MinScore)
+            .OrderByDescending(x => x.Sim.Score).ThenBy(x => Math.Abs(x.Car.BasePricePerDay - car.BasePricePerDay))
+            .Take(Math.Clamp(take, 1, 12))
+            .Select(x => new SimilarCarDto(ToDto(x.Car, ratings.GetValueOrDefault(x.Car.Id)), Math.Round(x.Sim.Score, 2), x.Sim.Reasons))
+            .ToList();
+    }
+
+    private async Task<List<CarDto>> WithRatingsAsync(IReadOnlyList<CarEntity> cars)
+    {
+        var ratings = _catalog is null || cars.Count == 0 ? new() : await _catalog.GetRatingsAsync(cars.Select(c => c.Id));
+        return cars.Select(c => ToDto(c, ratings.GetValueOrDefault(c.Id))).ToList();
     }
 
     private async Task EnsureBranchAsync(int? branchId)
@@ -209,9 +247,12 @@ public class CarService : ICarService
         _fileStorageService.Delete(target.ImageUrl);
     }
 
-    private static CarDto ToDto(CarEntity car) => new(
+    internal static CarDto ToDto(CarEntity car) => ToDto(car, null);
+
+    internal static CarDto ToDto(CarEntity car, CarRatingStat? rating) => new(
         car.Id, car.CarType, car.Brand, car.Model, car.LicensePlate, car.Seats, car.CarAgeYears,
         car.BasePricePerDay, car.Status, car.OverridePrice, car.Description,
         car.Images.Select(i => new CarImageDto(i.Id, i.ImageUrl, i.IsPrimary)).ToList(),
-        car.Transmission, car.FuelType, car.ManufactureYear, car.SecurityDeposit, car.BranchId, car.PricePerHour);
+        car.Transmission, car.FuelType, car.ManufactureYear, car.SecurityDeposit, car.BranchId, car.PricePerHour,
+        rating?.Average, rating?.Count ?? 0);
 }
