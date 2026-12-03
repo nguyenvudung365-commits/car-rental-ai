@@ -6,4 +6,6 @@ public sealed class AiSettings
     public string BaseUrl { get; set; } = "http://localhost:5002";
     public int TimeoutSeconds { get; set; } = 2;
     public int RetryCount { get; set; } = 2;
+    /// <summary>Chatbot gọi Gemini có thể chậm hơn định giá; không retry.</summary>
+    public int ChatTimeoutSeconds { get; set; } = 20;
 }

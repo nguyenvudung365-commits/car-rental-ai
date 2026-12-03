@@ -19,4 +19,10 @@ public class Payment : BaseEntity
     public string? TransactionCode { get; set; }
 
     public DateTime? PaidAt { get; set; }
+
+    /// <summary>Mã giao dịch phía cổng thanh toán (vnp_TransactionNo).</summary>
+    public string? GatewayTransactionNo { get; set; }
+
+    /// <summary>Mã phản hồi gần nhất của cổng (vnp_ResponseCode); "00" là thành công.</summary>
+    public string? GatewayResponseCode { get; set; }
 }

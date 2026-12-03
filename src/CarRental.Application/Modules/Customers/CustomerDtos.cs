@@ -8,6 +8,9 @@ public record RegisterRequest(
     [Required, EmailAddress] string Email,
     [Required, Phone] string PhoneNumber,
     [Required, MinLength(8)] string Password);
+public record OtpEmailRequest([Required, EmailAddress] string Email);
+public record VerifyEmailRequest([Required, EmailAddress] string Email, [Required, RegularExpression("^[0-9]{6}$")] string Code);
+public record PendingEmailResponse(string Email);
 public record LoginRequest(string Email, string Password);
 public record AuthResponse(string Token, string FullName, string Role);
 public record CustomerDto(int Id, string FullName, string Email, string PhoneNumber, string Role, string? IdentityNumber, string? Address);

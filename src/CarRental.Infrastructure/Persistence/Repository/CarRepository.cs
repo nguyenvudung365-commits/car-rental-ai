@@ -1,5 +1,6 @@
 using CarRental.Application.Modules.Cars;
 using CarRental.Domain.Common;
+using CarRental.Domain.Modules.Engagement;
 using CarRental.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using CarEntity = CarRental.Domain.Modules.Cars.Car;
@@ -37,6 +38,19 @@ public class CarRepository : ICarRepository
             query = query.Where(c => c.BasePricePerDay <= filter.MaxPrice);
         if (filter.Status.HasValue)
             query = query.Where(c => c.Status == filter.Status);
+        if (!string.IsNullOrWhiteSpace(filter.Brand))
+        {
+            var brand = filter.Brand.Trim();
+            query = query.Where(c => c.Brand == brand); // collation SQL Server mặc định không phân biệt hoa thường
+        }
+        if (filter.Transmission.HasValue)
+            query = query.Where(c => c.Transmission == filter.Transmission);
+        if (filter.FuelType.HasValue)
+            query = query.Where(c => c.FuelType == filter.FuelType);
+        if (filter.MinSeats.HasValue)
+            query = query.Where(c => c.Seats >= filter.MinSeats);
+        if (filter.MaxSeats.HasValue)
+            query = query.Where(c => c.Seats <= filter.MaxSeats);
 
         if (filter.AvailableFrom.HasValue && filter.AvailableTo.HasValue)
         {
@@ -52,7 +66,19 @@ public class CarRepository : ICarRepository
         }
 
         var total = await query.CountAsync();
-        var items = await query.OrderBy(c => c.Id)
+        var reviews = _context.Set<CarReview>().Where(r => !r.IsHidden && !r.IsDeleted);
+        IOrderedQueryable<CarEntity> ordered = filter.SortBy switch
+        {
+            "price_asc" => query.OrderBy(c => c.BasePricePerDay).ThenBy(c => c.Id),
+            "price_desc" => query.OrderByDescending(c => c.BasePricePerDay).ThenBy(c => c.Id),
+            "newest" => query.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id),
+            "rating" => query
+                .OrderByDescending(c => reviews.Where(r => r.CarId == c.Id).Average(r => (double?)r.Rating) ?? 0)
+                .ThenByDescending(c => reviews.Count(r => r.CarId == c.Id))
+                .ThenBy(c => c.Id),
+            _ => query.OrderBy(c => c.Id),
+        };
+        var items = await ordered
             .Skip((filter.Page - 1) * filter.PageSize)
             .Take(filter.PageSize)
             .ToListAsync();

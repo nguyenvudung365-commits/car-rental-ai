@@ -495,3 +495,17 @@ frontend/.vite/
 
 # Local ASP.NET overrides (secrets stay in .env)
 appsettings.Development.json
+
+# AI service: môi trường ảo và artifact huấn luyện/nhập ZIP
+ai-service/.venv/
+ai-service/models/*.joblib
+ai-service/models/CURRENT
+ai-service/models/releases/
+ai-service/artifacts/
+.pytest_cache/
+__pycache__/
+
+# Claude Code: cấu hình cá nhân
+.claude/settings.local.json
+
+/.agents/doc/

@@ -27,3 +27,16 @@ jobs:
 
     - name: Run tests
       run: dotnet test tests/CarRental.Tests/CarRental.Tests.csproj --configuration Release --no-build --verbosity normal
+
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: AI service tests (train model + pytest)
+      working-directory: ai-service
+      run: |
+        pip install -r requirements-dev.txt
+        python train_model.py
+        python import_price_model.py artifacts/car-rental-price-model.zip
+        python -m pytest -q

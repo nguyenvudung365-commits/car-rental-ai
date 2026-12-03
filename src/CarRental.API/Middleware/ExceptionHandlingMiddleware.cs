@@ -13,6 +13,14 @@ public class ExceptionHandlingMiddleware
         {
             await _next(context);
         }
+        catch (CarRental.Infrastructure.Security.EmailDeliveryException ex)
+        {
+            await WriteProblem(context, 503, ex.Message, "OTP_EMAIL_UNAVAILABLE");
+        }
+        catch (CarRental.Infrastructure.Security.OtpLimitException ex)
+        {
+            await WriteProblem(context, 429, ex.Message, "OTP_LIMIT");
+        }
         catch (NotFoundException ex)
         {
             await WriteProblem(context, StatusCodes.Status404NotFound, ex.Message);

@@ -1,0 +1,20 @@
+.car-list-page .list-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.car-list-page .list-head .page-title { margin-bottom: 4px; }
+.sort-select { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; font-weight: 600; color: #4b5563; }
+.sort-select select { height: 42px; border: 1px solid #d1d5db; border-radius: 10px; padding: 0 12px; background: #fff; font-size: .95rem; min-width: 200px; }
+
+.filter-panel { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px; margin-bottom: 24px; box-shadow: var(--shadow-sm); }
+.filter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+.filter-row + .filter-row { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.filter-panel .filter-group select, .filter-panel .filter-group input { height: 42px; border-radius: 10px; }
+.more-toggle { height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 10px; }
+.filter-summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: .9rem; color: #374151; }
+
+.list-loading { padding: 60px 0; text-align: center; }
+.empty-state { text-align: center; padding: 56px 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.empty-state h2 { font-size: 1.25rem; margin-bottom: 8px; }
+.empty-state p { margin-bottom: 18px; }
+
+@media (max-width: 640px) {
+  .sort-select, .sort-select select { width: 100%; }
+}

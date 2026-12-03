@@ -25,13 +25,14 @@ public record PaymentDto(
     DateTime CreatedAt
 );
 
-/// <summary>Lịch sử thanh toán kèm tổng hợp. AmountToPay = giá thuê (hoặc FinalAmount sau khi trả xe); AmountDue = AmountToPay trừ các khoản đã ghi nhận.</summary>
+/// <summary>Lịch sử thanh toán kèm tổng hợp. AmountToPay = giá thuê (hoặc FinalAmount sau khi trả xe); AmountDue = AmountToPay trừ các khoản đã ghi nhận (0 với đơn đã hủy); RefundedAmount = tổng đã hoàn khi hủy.</summary>
 public record BookingPaymentsDto(
     List<PaymentDto> Items,
     decimal TotalPrice,
     decimal AmountToPay,
     decimal PaidAmount,
-    decimal AmountDue
+    decimal AmountDue,
+    decimal RefundedAmount = 0
 );
 
 public record ReturnBookingRequest(

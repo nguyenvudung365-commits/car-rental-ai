@@ -90,6 +90,15 @@ const Navbar = () => {
                 Lịch sử thuê
               </Link>
             )}
+            {isAuthenticated && (
+              <Link
+                to="/favorites"
+                className={`navbar-link ${isActive('/favorites') ? 'active' : ''}`}
+                onClick={closeMenu}
+              >
+                Yêu thích
+              </Link>
+            )}
 
             {/* Menu quản lý: Admin và Staff */}
             {isAuthenticated && isManager && (

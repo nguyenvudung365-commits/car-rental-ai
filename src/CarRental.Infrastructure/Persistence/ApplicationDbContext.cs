@@ -32,6 +32,12 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
 
         // Entity mới từ đợt 1 cấu hình trong Persistence/Configurations (IEntityTypeConfiguration<T>)
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+        modelBuilder.Entity<CarRental.Infrastructure.Security.EmailOtp>(b =>
+        {
+            b.ToTable("EmailOtps");
+            b.Property(o => o.CodeHash).HasMaxLength(32);
+            b.HasIndex(o => new { o.CustomerId, o.SentAt });
+        });
 
         modelBuilder.Entity<CustomerEntity>()
             .HasIndex(c => c.Email)

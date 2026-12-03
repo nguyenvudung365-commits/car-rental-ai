@@ -57,16 +57,20 @@ public class RentalService : IRentalService
     {
         var booking = await LoadAsync(bookingId, customerId);
         var amountToPay = booking.ReturnRecord?.FinalAmount ?? booking.TotalPrice;
-        var paid = booking.Payments
+        // Bỏ các lần thanh toán online đã bị thay bằng lần mới (soft delete).
+        var payments = booking.Payments.Where(p => !p.IsDeleted).ToList();
+        var paid = payments
             .Where(p => p.Status is PaymentStatus.DaCoc or PaymentStatus.DaThanhToan)
             .Sum(p => p.Amount);
+        var refunded = -payments.Where(p => p.Status == PaymentStatus.DaHoanTien).Sum(p => p.Amount);
 
         return new BookingPaymentsDto(
-            booking.Payments.OrderBy(p => p.CreatedAt).Select(ToDto).ToList(),
+            payments.OrderBy(p => p.CreatedAt).Select(ToDto).ToList(),
             booking.TotalPrice,
             amountToPay,
             paid,
-            Math.Max(0, amountToPay - paid));
+            booking.Status == BookingStatus.DaHuy ? 0 : Math.Max(0, amountToPay - paid),
+            Math.Max(0, refunded));
     }
 
     public async Task<PaymentDto> MarkPaymentPaidAsync(int paymentId, MarkPaymentPaidRequest request)
@@ -204,10 +208,10 @@ public class RentalService : IRentalService
         return (lateDays, lateFee, totalPrice + lateFee + damageFee);
     }
 
-    private static decimal AmountDue(Booking booking)
+    internal static decimal AmountDue(Booking booking)
     {
         var amountToPay = booking.ReturnRecord?.FinalAmount ?? booking.TotalPrice;
-        var committed = booking.Payments.Where(p => p.Status != PaymentStatus.DaHoanTien).Sum(p => p.Amount);
+        var committed = booking.Payments.Where(p => !p.IsDeleted && p.Status != PaymentStatus.DaHoanTien).Sum(p => p.Amount);
         return Math.Max(0, amountToPay - committed);
     }
 
@@ -224,7 +228,7 @@ public class RentalService : IRentalService
         return booking;
     }
 
-    private static PaymentDto ToDto(Payment p) => new(
+    internal static PaymentDto ToDto(Payment p) => new(
         p.Id, p.BookingId, p.Amount, p.Method.ToString(), p.Status.ToString(), p.TransactionCode, p.PaidAt, p.CreatedAt);
 
     private static ReturnRecordDto ToDto(ReturnRecord r, Booking b) => new(

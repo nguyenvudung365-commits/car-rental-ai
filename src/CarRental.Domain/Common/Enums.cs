@@ -72,6 +72,8 @@ public enum PaymentMethod
     ChuyenKhoan = 2,
     TheNoiDia = 3,
     ViDienTu = 4,
+    /// <summary>Thanh toán online qua cổng VNPay (khách tự trả trên web).</summary>
+    VnPay = 5,
     /// <summary>Khoản trừ từ tiền cọc bảo đảm. Dùng 6 (không dùng 5) để tránh trùng giá trị Năng có thể đã dùng cho thanh toán online.</summary>
     TruCoc = 6
 }

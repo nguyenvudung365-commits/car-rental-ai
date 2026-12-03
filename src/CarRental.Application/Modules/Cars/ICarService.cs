@@ -16,5 +16,8 @@ public interface ICarService
     Task<CarImageDto> AddImageAsync(int carId, IFormFile file);
     Task SetPrimaryImageAsync(int carId, int imageId);
     Task DeleteImageAsync(int carId, int imageId);
+    Task<List<string>> GetBrandsAsync();
+    /// <summary>Gợi ý xe tương tự (cùng phân khúc, số chỗ, tầm giá, hộp số, nhiên liệu) đang sẵn sàng cho thuê.</summary>
+    Task<List<SimilarCarDto>> GetSimilarAsync(int carId, int take = 4, bool includePending = false);
 }
 
