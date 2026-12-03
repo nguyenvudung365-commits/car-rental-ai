@@ -2,6 +2,8 @@ using CarRental.Application.Modules.Customers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using CarRental.Infrastructure.Security;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CarRental.API.Controllers;
 
@@ -13,8 +15,25 @@ public class AuthController : ControllerBase
     public AuthController(ICustomerService customerService) => _customerService = customerService;
 
     [HttpPost("register")]
-    public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)
-        => Ok(await _customerService.RegisterAsync(request));
+    [EnableRateLimiting("otp")]
+    public async Task<ActionResult<PendingEmailResponse>> Register(RegisterRequest request,
+        [FromServices] EmailVerificationService verification, CancellationToken ct)
+        => Accepted(await verification.RegisterAsync(request, ct));
+
+    [HttpPost("verify-otp")]
+    [EnableRateLimiting("otp")]
+    public async Task<ActionResult<AuthResponse>> VerifyOtp(VerifyEmailRequest request,
+        [FromServices] EmailVerificationService verification, CancellationToken ct)
+        => Ok(await verification.VerifyAsync(request, ct));
+
+    [HttpPost("resend-otp")]
+    [EnableRateLimiting("otp")]
+    public async Task<IActionResult> ResendOtp(OtpEmailRequest request,
+        [FromServices] EmailVerificationService verification, CancellationToken ct)
+    {
+        await verification.ResendAsync(request.Email, ct);
+        return Accepted();
+    }
 
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request)
