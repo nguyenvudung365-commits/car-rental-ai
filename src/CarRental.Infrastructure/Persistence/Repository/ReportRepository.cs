@@ -14,8 +14,11 @@ public class ReportRepository : IReportRepository
     {
         var end = to.AddDays(1);
         var rows = await _context.Payments
+            // Khoản hoàn tiền khi hủy (DaHoanTien, số âm) được trừ vào doanh thu của ngày hoàn.
+            // Dòng DaHoanTien số dương (cách ghi cũ: khoản thu đã bị hoàn) vẫn không tính.
             .Where(p => !p.IsDeleted
-                     && (p.Status == PaymentStatus.DaCoc || p.Status == PaymentStatus.DaThanhToan)
+                     && (p.Status == PaymentStatus.DaCoc || p.Status == PaymentStatus.DaThanhToan
+                         || (p.Status == PaymentStatus.DaHoanTien && p.Amount < 0))
                      && p.PaidAt != null && p.PaidAt >= from && p.PaidAt < end)
             .Select(p => new { p.BookingId, p.Amount, p.Method, PaidAt = p.PaidAt!.Value })
             .ToListAsync();

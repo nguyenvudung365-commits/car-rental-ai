@@ -28,7 +28,10 @@ public record BookingDto(
     string? ReturnAddress = null,
     int? PickupBranchId = null,
     int? ReturnBranchId = null,
-    IReadOnlyList<ChargeLineDto>? Charges = null
+    IReadOnlyList<ChargeLineDto>? Charges = null,
+    DateTime? CancelledAt = null,
+    int? RefundPercent = null,
+    decimal? RefundAmount = null
 );
 
 public record CreateBookingRequest(

@@ -14,15 +14,22 @@ public partial class BookingService : IBookingService
     private readonly IAiPricingClient _aiPricingClient;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IBookingChargeCalculator _charges;
+    private readonly ICarCatalogQuery? _catalog;
+    private readonly ICurrentUser? _me;
 
+    // Hai tham số cuối tùy chọn: thiếu catalog thì không gửi nhu cầu cho AI; thiếu người dùng thì coi như khách hủy.
     public BookingService(
         IBookingRepository bookingRepository,
         ICarRepository carRepository,
         IAiPricingClient aiPricingClient,
         IUnitOfWork unitOfWork,
-        IBookingChargeCalculator? charges = null)
+        IBookingChargeCalculator? charges = null,
+        ICarCatalogQuery? catalog = null,
+        ICurrentUser? me = null)
     {
         _charges = charges ?? NoCharges.Instance;
+        _catalog = catalog;
+        _me = me;
         _bookingRepository = bookingRepository;
         _carRepository = carRepository;
         _aiPricingClient = aiPricingClient;
@@ -58,7 +65,7 @@ public partial class BookingService : IBookingService
         var rentalDays = mode == RentalMode.TheoGio ? 1 : (request.EndDate - request.StartDate).Days;
 
         // Gọi AI ngoài transaction để không giữ khóa DB trong lúc chờ timeout/retry.
-        var (aiResponse, finalPrice) = await QuoteAsync(car, mode, request.StartDate, rentalDays, correlationId);
+        var (aiResponse, finalPrice) = await QuoteAsync(car, mode, request.StartDate, rentalDays, correlationId, request.EndDate);
         var options = request.ToOptions();
         var rentalAmount = RentalAmount(car, mode, request.StartDate, request.EndDate, finalPrice, rentalDays);
         var lines = await _charges.CalculateAsync(new ChargeContext(customerId, car, request.StartDate, request.EndDate, mode, rentalAmount, options));
@@ -113,13 +120,18 @@ public partial class BookingService : IBookingService
         return await GetByIdAsync(bookingId);
     }
 
-    private async Task<(PredictPriceResult Ai, decimal FinalPricePerDay)> QuoteAsync(Car car, RentalMode mode, DateTime start, int rentalDays, string? correlationId = null)
+    private async Task<(PredictPriceResult Ai, decimal FinalPricePerDay)> QuoteAsync(Car car, RentalMode mode, DateTime start, int rentalDays, string? correlationId = null, DateTime? end = null)
     {
         if (mode == RentalMode.TheoGio) // giá theo giờ cố định theo xe, không cần AI
         {
             var hourly = PricingCalculator.ResolveFinalPricePerDay(car.OverridePrice, null, car.BasePricePerDay);
             return (new PredictPriceResult(hourly, false), hourly);
         }
+
+        // Giá động theo nhu cầu: tỉ lệ xe cùng loại đã kín lịch trong khoảng thuê (AI dùng làm đặc trưng).
+        double? demand = _catalog is null
+            ? null
+            : await _catalog.GetDemandRatioAsync(car.CarType, start, end ?? start.AddDays(rentalDays));
 
         var aiResponse = await _aiPricingClient.PredictPriceAsync(new PredictPriceRequest(
             (int)car.CarType,
@@ -128,7 +140,8 @@ public partial class BookingService : IBookingService
             rentalDays,
             car.BasePricePerDay,
             start,
-            correlationId));
+            correlationId,
+            demand));
 
         var finalPrice = PricingCalculator.ResolveFinalPricePerDay(
             car.OverridePrice,
@@ -149,7 +162,7 @@ public partial class BookingService : IBookingService
         var mode = request.Mode ?? RentalMode.TheoNgay;
         ValidateMode(mode, request.StartDate, request.EndDate, car);
         var rentalDays = mode == RentalMode.TheoGio ? 1 : (request.EndDate - request.StartDate).Days;
-        var (ai, finalPrice) = await QuoteAsync(car, mode, request.StartDate, rentalDays);
+        var (ai, finalPrice) = await QuoteAsync(car, mode, request.StartDate, rentalDays, end: request.EndDate);
         var rentalAmount = RentalAmount(car, mode, request.StartDate, request.EndDate, finalPrice, rentalDays);
         var lines = await _charges.CalculateAsync(new ChargeContext(null, car, request.StartDate, request.EndDate, mode, rentalAmount, request.ToOptions()));
         return new BookingEstimateDto(
@@ -221,6 +234,27 @@ public partial class BookingService : IBookingService
             throw new ConflictException("INVALID_STATUS", "Không thể hủy booking đã hủy, đang thuê hoặc hoàn thành");
         }
 
+        // Hoàn tiền theo chính sách, ghi cùng lần lưu với trạng thái hủy để không lệch nhau.
+        var now = DateTime.UtcNow;
+        var refund = CancellationPolicy.Evaluate(booking, now, byStaff: _me?.IsStaffOrAdmin == true);
+        booking.CancelledAt = now;
+        booking.RefundPercent = refund.RefundPercent;
+        booking.RefundAmount = refund.RefundAmount;
+        if (refund.RefundAmount > 0)
+        {
+            // Khoản hoàn mang số âm, trạng thái DaHoanTien: báo cáo doanh thu cộng vào sẽ ra doanh thu thuần.
+            booking.Payments.Add(new Payment
+            {
+                BookingId = booking.Id,
+                Amount = -refund.RefundAmount,
+                Method = CancellationPolicy.RefundMethod(booking),
+                Status = PaymentStatus.DaHoanTien,
+                TransactionCode = $"HOANTIEN-{booking.Id}",
+                PaidAt = now,
+                CreatedAt = now
+            });
+        }
+
         booking.Status = BookingStatus.DaHuy;
         if (!string.IsNullOrEmpty(reason))
         {
@@ -265,7 +299,10 @@ public partial class BookingService : IBookingService
             booking.ReturnAddress,
             booking.PickupBranchId,
             booking.ReturnBranchId,
-            booking.Charges.Select(c => new ChargeLineDto(c.Kind.ToString(), c.Name, c.Amount)).ToList()
+            booking.Charges.Select(c => new ChargeLineDto(c.Kind.ToString(), c.Name, c.Amount)).ToList(),
+            booking.CancelledAt,
+            booking.RefundPercent,
+            booking.RefundAmount
         );
     }
 }

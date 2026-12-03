@@ -43,7 +43,8 @@ public class DashboardQuery : IDashboardQuery
             var start = nowUtc.Date;
             // Cùng định nghĩa với báo cáo doanh thu: Payment đã thu theo PaidAt, không gồm cọc bảo đảm.
             revenue = await _context.Payments
-                .Where(p => !p.IsDeleted && (p.Status == PaymentStatus.DaCoc || p.Status == PaymentStatus.DaThanhToan)
+                .Where(p => !p.IsDeleted && (p.Status == PaymentStatus.DaCoc || p.Status == PaymentStatus.DaThanhToan
+                         || (p.Status == PaymentStatus.DaHoanTien && p.Amount < 0)) // trừ khoản hoàn khi hủy (số âm)
                          && p.PaidAt != null && p.PaidAt >= start && p.PaidAt < start.AddDays(1))
                 .SumAsync(p => (decimal?)p.Amount) ?? 0;
         }
