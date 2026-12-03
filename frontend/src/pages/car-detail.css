@@ -1,0 +1,86 @@
+/* Trang chi tiết xe: cùng dải màu xanh lục và bo góc 16px với trang chủ (home.css). */
+.car-detail { margin-top: -24px; padding-bottom: 48px; }
+.cd-wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+.cd-center { text-align: center; padding: 80px 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.cd-warn { color: var(--warning-color); }
+.cd-error-title { font-size: 1.4rem; }
+
+.cd-hero { background: linear-gradient(135deg, #064e3b 0%, #047857 60%, #10b981 100%); color: #fff; padding: 20px 0 72px; }
+.cd-breadcrumb { display: flex; align-items: center; gap: 6px; font-size: .85rem; opacity: .9; flex-wrap: wrap; margin-bottom: 16px; }
+.cd-breadcrumb a { text-decoration: underline; text-underline-offset: 3px; }
+.cd-title-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.cd-eyebrow { text-transform: uppercase; letter-spacing: .06em; font-size: .78rem; font-weight: 600; opacity: .85; }
+.cd-hero h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 800; line-height: 1.15; margin: 4px 0 10px; }
+.cd-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cd-rating { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #fff; }
+.cd-rating svg { color: #fbbf24; }
+.cd-rating span, .cd-rating.muted { font-weight: 400; opacity: .9; }
+.cd-status { background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 3px 12px; font-size: .82rem; font-weight: 600; }
+.cd-fav { background: #fff; }
+.cd-hero a:focus-visible, .cd-hero button:focus-visible { outline: 3px solid #fbbf24; outline-offset: 2px; }
+
+.cd-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; margin-top: -48px; position: relative; align-items: start; }
+.cd-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 20px; box-shadow: var(--shadow-md); }
+.cd-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.cd-main h2, .cd-similar h2 { font-size: 1.2rem; font-weight: 800; margin-bottom: 14px; }
+.cd-gallery { padding: 12px; }
+
+.cd-specs { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.cd-specs li { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid #f3f4f6; border-radius: 12px; background: #fafafa; }
+.cd-spec-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--brand-100); color: var(--brand-700); display: inline-flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0; }
+.cd-specs small { display: block; color: var(--muted); font-size: .78rem; }
+.cd-specs strong { font-size: .95rem; }
+.cd-desc { color: #374151; line-height: 1.7; white-space: pre-line; }
+.cd-policy { list-style: none; display: grid; gap: 8px; color: #374151; }
+.cd-policy li { padding-left: 14px; border-left: 3px solid var(--brand-500); }
+
+.cd-side { position: sticky; top: 88px; }
+.cd-price { display: flex; align-items: baseline; gap: 4px; }
+.cd-price strong { font-size: 1.9rem; color: var(--brand-700); font-weight: 800; }
+.cd-price span { color: var(--muted); }
+.cd-price-note { color: var(--muted); font-size: .82rem; margin-bottom: 16px; }
+.cd-dates { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #d1d5db; border-radius: 12px; overflow: hidden; margin-bottom: 14px; }
+.cd-dates label { display: flex; flex-direction: column; padding: 8px 12px; font-size: .75rem; font-weight: 700; color: #4b5563; text-transform: uppercase; letter-spacing: .03em; }
+.cd-dates label + label { border-left: 1px solid #d1d5db; }
+.cd-dates input { border: 0; font: inherit; font-size: .95rem; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--ink); padding: 4px 0; background: transparent; min-height: 32px; }
+.cd-dates input:focus { outline: none; }
+.cd-dates label:focus-within { background: var(--brand-50); }
+.cd-quote { border-top: 1px dashed var(--line); padding-top: 12px; margin-bottom: 14px; min-height: 40px; }
+.cd-quote .row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: .92rem; color: #374151; }
+.cd-quote .row.total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; font-size: 1.05rem; color: var(--ink); }
+.cd-quote-error { color: var(--danger-color); font-size: .9rem; }
+.cd-ai-chip { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 600; border-radius: 999px; padding: 4px 10px; margin: 4px 0 8px; background: #f3f4f6; color: #374151; }
+.cd-ai-chip.up { background: #fff7ed; color: #9a3412; }
+.cd-ai-chip.down { background: var(--brand-50); color: var(--brand-700); }
+.cd-login-hint { font-size: .9rem; color: #374151; margin-bottom: 14px; }
+.cd-login-hint a { color: var(--brand-700); font-weight: 700; text-decoration: underline; }
+.cd-book-btn { width: 100%; min-height: 48px; font-size: 1.02rem; font-weight: 700; border-radius: 12px; }
+.cd-small { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 8px; }
+
+.cd-similar { margin-top: 40px; }
+
+/* Đánh giá */
+.reviews-summary { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.reviews-score { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 110px; }
+.reviews-score strong { font-size: 2.4rem; line-height: 1; }
+.reviews-score span { color: var(--muted); font-size: .85rem; }
+.reviews-bars { list-style: none; flex: 1; min-width: 200px; display: grid; gap: 4px; }
+.reviews-bars li { display: grid; grid-template-columns: 48px 1fr 28px; align-items: center; gap: 8px; font-size: .82rem; color: #4b5563; }
+.reviews-bars .bar { height: 8px; background: #f3f4f6; border-radius: 99px; overflow: hidden; }
+.reviews-bars .bar span { display: block; height: 100%; background: var(--gold); border-radius: 99px; }
+.reviews-bars .n { text-align: right; }
+.review-list { list-style: none; margin-bottom: 12px; }
+.review-item { padding: 14px 0; border-bottom: 1px solid #f3f4f6; }
+.review-item p { margin-top: 8px; color: #374151; white-space: pre-line; }
+.review-head { display: flex; gap: 10px; align-items: center; }
+.review-meta { font-size: .8rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--brand-100); color: var(--brand-700); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
+
+@media (max-width: 960px) {
+  .cd-grid { grid-template-columns: 1fr; }
+  .cd-side { position: static; }
+}
+@media (max-width: 480px) {
+  .cd-dates { grid-template-columns: 1fr; }
+  .cd-dates label + label { border-left: 0; border-top: 1px solid #d1d5db; }
+}
