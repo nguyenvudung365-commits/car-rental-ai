@@ -10,7 +10,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy source
-COPY main.py .
+COPY *.py ./
+
+# Import the Kaggle ZIP locally before building; never overwrite it by training.
+COPY models/ ./models/
 
 # Expose port
 EXPOSE 5002

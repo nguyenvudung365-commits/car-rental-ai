@@ -1,0 +1,8 @@
+**
+!CarRental.slnx
+!src/
+!src/**
+**/bin/
+**/obj/
+**/appsettings.Development.json
+**/.env*

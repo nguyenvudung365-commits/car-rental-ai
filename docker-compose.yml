@@ -1,4 +1,11 @@
 services:
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks:
+      - car-rental-net
+
   # SQL Server
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -21,7 +28,7 @@ services:
 
   # MinIO Object Storage
   minio:
-    image: minio/minio:latest
+    image: &storage_image pgsty/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
     container_name: car-rental-minio
     command: server /data --console-address ":9001"
     environment:
@@ -43,7 +50,7 @@ services:
 
   # Create the application bucket after MinIO is ready
   createbuckets:
-    image: minio/mc:latest
+    image: *storage_image
     container_name: car-rental-minio-init
     depends_on:
       minio:
@@ -72,6 +79,13 @@ services:
       ASPNETCORE_URLS: http://+:5001
       ConnectionStrings__Default: Server=db,1433;Database=${DB_NAME};User Id=${DB_USER};Password=${DB_PASSWORD};TrustServerCertificate=True
       Jwt__Key: ${JWT_KEY}
+      EmailOtp__HashKey: ${OTP_HASH_KEY:?Set OTP_HASH_KEY in .env}
+      EmailOtp__Smtp__Host: ${OTP_SMTP_HOST:-mailpit}
+      EmailOtp__Smtp__Port: ${OTP_SMTP_PORT:-1025}
+      EmailOtp__Smtp__EnableSsl: ${OTP_SMTP_ENABLE_SSL:-false}
+      EmailOtp__Smtp__User: ${OTP_SMTP_USER:-}
+      EmailOtp__Smtp__Password: ${OTP_SMTP_PASSWORD:-}
+      EmailOtp__Smtp__From: ${OTP_SMTP_FROM:-Car Rental AI <otp@carrental.test>}
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
       Seed__StaffEmail: ${SEED_STAFF_EMAIL:-}
@@ -79,6 +93,14 @@ services:
       AiService__BaseUrl: http://ai:5002
       AiService__TimeoutSeconds: ${AI_TIMEOUT_SECONDS}
       AiService__RetryCount: ${AI_RETRY_COUNT}
+      AiService__ChatTimeoutSeconds: ${AI_CHAT_TIMEOUT_SECONDS:-20}
+      VnPay__TmnCode: ${VNPAY_TMN_CODE:-}
+      VnPay__HashSecret: ${VNPAY_HASH_SECRET:-}
+      VnPay__BaseUrl: ${VNPAY_PAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VnPay__ReturnUrl: ${VNPAY_RETURN_URL:-http://localhost:3000/payment/vnpay-return}
+      VnPay__ConfirmOnReturn: ${VNPAY_CONFIRM_ON_RETURN:-false}
+      Notifications__Enabled: "false"
+      Notifications__ReminderEnabled: "false"
       Minio__Endpoint: minio:9000
       Minio__AccessKey: ${MINIO_ACCESS_KEY}
       Minio__SecretKey: ${MINIO_SECRET_KEY}
@@ -88,6 +110,8 @@ services:
     ports:
       - "5001:5001"
     depends_on:
+      mailpit:
+        condition: service_started
       db:
         condition: service_healthy
       ai:
@@ -110,6 +134,7 @@ services:
     container_name: car-rental-ai-service
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       PORT: 5002
     ports:
       - "5002:5002"
