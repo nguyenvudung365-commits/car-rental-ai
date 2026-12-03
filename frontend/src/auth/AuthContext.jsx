@@ -39,8 +39,16 @@ export const AuthProvider = ({ children }) => {
    */
   const login = async (email, password) => {
     const response = await axiosClient.post('/auth/login', { email, password });
+    return acceptSession(response.data);
+  };
+
+  const verifyEmail = async (email, code) => {
+    const response = await axiosClient.post('/auth/verify-otp', { email, code });
+    return acceptSession(response.data);
+  };
+
+  const acceptSession = (data) => {
     // API trả PascalCase (Token/Role/FullName); vẫn chấp nhận camelCase
-    const data = response.data || {};
     const receivedToken = data.Token ?? data.token;
     const role = data.Role ?? data.role;
     const fullName = data.FullName ?? data.fullName;
@@ -56,14 +64,14 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('token', receivedToken);
     localStorage.setItem('user', JSON.stringify(userData));
 
-    return response.data;
+    return data;
   };
 
   /**
    * Đăng ký tài khoản mới
    * Endpoint: POST /auth/register
    * Body: { fullName, email, phone, password }
-   * Response: 201 { id, email, role }
+   * Response: 202 { Email } — chờ xác minh.
    */
   const register = async (fullName, email, phone, password) => {
     const response = await axiosClient.post('/auth/register', {
@@ -105,6 +113,7 @@ export const AuthProvider = ({ children }) => {
     isAuthenticated,
     login,
     register,
+    verifyEmail,
     logout,
   };
 
