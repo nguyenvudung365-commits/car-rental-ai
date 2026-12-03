@@ -3,11 +3,11 @@ uvicorn[standard]==0.30.6
 pydantic==2.9.0
 python-dotenv==1.0.1
 
-# ML libraries (TV C sẽ dùng khi train model)
-# xgboost==2.1.1
-# scikit-learn==1.5.1
-# pandas==2.2.2
-# numpy==2.1.0
+# Mô hình định giá (Gradient Boosting / Random Forest)
+scikit-learn==1.5.2
+numpy==2.1.3
+joblib==1.4.2
+scipy==1.14.1
 
-# Gemini API (uncomment khi TV C tích hợp)
-# google-generativeai==0.8.0
+# Gọi Gemini REST API cho chatbot
+httpx==0.27.2
