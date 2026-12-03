@@ -17,6 +17,8 @@ public class Customer : BaseEntity
     /// <summary>Mật khẩu đã hash (BCrypt/Argon2). KHÔNG bao giờ lưu plaintext.</summary>
     public string PasswordHash { get; set; } = string.Empty;
 
+    public bool IsEmailVerified { get; set; } = true;
+
     public UserRole Role { get; set; } = UserRole.Customer;
 
     /// <summary>Số CCCD/CMND — cần cho hợp đồng thuê xe.</summary>

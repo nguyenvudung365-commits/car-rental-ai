@@ -52,6 +52,18 @@ public class Booking : BaseEntity
 
     public int? ReturnBranchId { get; set; }
 
+    /// <summary>Thời điểm hủy đơn (UTC).</summary>
+    public DateTime? CancelledAt { get; set; }
+
+    /// <summary>Phần trăm hoàn tiền theo chính sách tại thời điểm hủy (0–100).</summary>
+    public int? RefundPercent { get; set; }
+
+    /// <summary>Số tiền hoàn cho khách khi hủy (đã trừ phí hủy).</summary>
+    public decimal? RefundAmount { get; set; }
+
+    /// <summary>Đã gửi nhắc trả xe (tránh gửi trùng).</summary>
+    public DateTime? ReturnReminderSentAt { get; set; }
+
     public ICollection<Pricing.BookingCharge> Charges { get; set; } = new List<Pricing.BookingCharge>();
 
     public ICollection<Payment> Payments { get; set; } = new List<Payment>();
