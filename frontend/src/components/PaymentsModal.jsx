@@ -7,6 +7,8 @@ const METHODS = [
   { value: 'ChuyenKhoan', label: 'Chuyển khoản' },
   { value: 'TheNoiDia', label: 'Thẻ nội địa' },
   { value: 'ViDienTu', label: 'Ví điện tử' },
+  { value: 'VnPay', label: 'VNPay (online)' },
+  { value: 'TruCoc', label: 'Trừ tiền cọc' },
 ];
 
 const STATUS_LABEL = {
@@ -31,6 +33,7 @@ const PaymentsModal = ({ booking, canMarkPaid = false, onClose }) => {
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('ChuyenKhoan');
   const [code, setCode] = useState('');
+  const [redirecting, setRedirecting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -62,6 +65,19 @@ const PaymentsModal = ({ booking, canMarkPaid = false, onClose }) => {
       setError(err.response?.data?.message || 'Không tạo được khoản thanh toán.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  // Khách thanh toán online: server tính số tiền và trả URL VNPay đã ký, chuyển trang sang cổng.
+  const payWithVnPay = async () => {
+    try {
+      setRedirecting(true);
+      setError('');
+      const res = await axiosClient.post(`/bookings/${booking.Id}/payments/vnpay`);
+      window.location.assign(res.data.PaymentUrl);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Không tạo được giao dịch VNPay.');
+      setRedirecting(false);
     }
   };
 
@@ -104,6 +120,9 @@ const PaymentsModal = ({ booking, canMarkPaid = false, onClose }) => {
               <div><div style={{ color: '#6b7280' }}>Đã ghi nhận</div><strong style={{ color: '#047857' }}>{formatCurrency(data.PaidAmount)}</strong></div>
               <div><div style={{ color: '#6b7280' }}>Còn lại</div><strong style={{ color: '#b45309' }}>{formatCurrency(data.AmountDue)}</strong></div>
             </div>
+            {data.RefundedAmount > 0 && (
+              <div className="alert alert-info">Đơn đã hủy, hoàn lại khách {formatCurrency(data.RefundedAmount)}.</div>
+            )}
 
             <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 16 }}>
               <thead>
@@ -137,14 +156,23 @@ const PaymentsModal = ({ booking, canMarkPaid = false, onClose }) => {
               </tbody>
             </table>
 
-            {data.AmountDue > 0 && (
+            {!canMarkPaid && data.AmountDue > 0 && booking.Status !== 'DaHuy' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
+                <button type="button" className="btn-vnpay" onClick={payWithVnPay} disabled={redirecting}>
+                  {redirecting ? 'Đang chuyển sang VNPay...' : `Thanh toán ${formatCurrency(data.AmountDue)} qua VNPay`}
+                </button>
+                <span style={{ fontSize: '0.8rem', color: '#6b7280' }}>Thẻ ATM, thẻ quốc tế hoặc QR. Hoặc trả tiền mặt tại quầy.</span>
+              </div>
+            )}
+
+            {canMarkPaid && data.AmountDue > 0 && (
               <form onSubmit={submit} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 <label style={{ fontSize: '0.8rem' }}>Số tiền<br />
                   <input type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={String(data.AmountDue)} />
                 </label>
                 <label style={{ fontSize: '0.8rem' }}>Hình thức<br />
                   <select value={method} onChange={(e) => setMethod(e.target.value)}>
-                    {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                    {METHODS.filter((m) => METHOD_NUM[m.value]).map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                   </select>
                 </label>
                 <label style={{ fontSize: '0.8rem' }}>Mã giao dịch<br />
