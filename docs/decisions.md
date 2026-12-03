@@ -6,6 +6,8 @@
 
 ## Đối Chiếu Implementation Ngày 26/10/2026
 
+> Cập nhật AI 03/12/2026: phần hiện trạng AI bên dưới là lịch sử. Hướng đang triển khai là Gradient Boosting huấn luyện từ đầu bằng scikit-learn, xuất/nhập ZIP, chạy CPU; chatbot Gemini đã có proxy .NET và ngữ cảnh danh mục/lịch trống. Không fine-tuning, không Grok, không tự tạo booking. Quy trình hiện hành: [ai-training.md](ai-training.md).
+
 Các ADR bên dưới giữ bối cảnh/quyết định ban đầu; phần phân rã chức năng là phạm vi sản phẩm dự kiến, không xác nhận chức năng đã có. Contract thực tế xem [api-contract.md](api-contract.md), bản đồ code xem [architecture.md](architecture.md), hiện trạng xem [README](../README.md).
 
 Các đính chính theo code local (gồm thay đổi chưa commit):

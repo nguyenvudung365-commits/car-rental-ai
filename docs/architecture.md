@@ -20,15 +20,15 @@ flowchart LR
     API -->|EF Core| DB[(SQL Server :1433)]
     API -->|WebP object key| MinIO[(MinIO :9000)]
     API -->|HTTP timeout 2s retry 2| AI[FastAPI :5002]
-    AI -.->|chưa tích hợp| ML[XGBoost / RF]
-    AI -.->|chưa tích hợp| Gemini[Gemini API]
+    AI -->|dự đoán CPU| ML[Gradient Boosting]
+    AI -->|tư vấn| Gemini[Gemini API]
 ```
 
 | Thành phần | Port | Tech | Phụ trách |
 |---|---|---|---|
 | Frontend | 3000 | React + Vite | Lê Việt Anh |
 | Backend .NET | 5001 | .NET 10, Clean Architecture, Modular Monolith | Nguyễn Vũ Dũng + Đỗ Anh Tuấn |
-| AI Service | 5002 | FastAPI stub; XGBoost/RF và Gemini chưa tích hợp | Nguyễn Minh Năng |
+| AI Service | 5002 | FastAPI; Gradient Boosting trên CPU và chatbot Gemini | Nguyễn Minh Năng |
 | Database | 1433 | SQL Server | Nguyễn Vũ Dũng |
 | Object storage | 9000/9001 | MinIO API/console | Backend + DevOps |
 | DevOps | — | Docker Compose, GitHub Actions | Vũ Duy Tiến |
@@ -41,7 +41,7 @@ flowchart LR
 - **Timeout:** mặc định 2 giây mỗi lần; retry 2 lần (tối đa 3 lần gọi), backoff 200/400 ms. Tổng thời gian có thể vượt 2 giây.
 - **Fallback:** hết lượt gọi không có giá → trả `Car.BasePricePerDay` cùng `IsFallback = true`; giá cuối vẫn ưu tiên override và clamp.
 - **Correlation ID:** booking tự sinh ID, truyền qua `PredictPriceRequest` vào header `X-Correlation-Id` và lưu cùng đơn. Header request/response ngoài có thể là ID khác.
-- **Hiện trạng AI:** `/predict-price` trả giá gốc, chưa dùng ngày bắt đầu/thời hạn thuê dù .NET đã gửi. `/chat` chỉ echo nếu có key, chưa gọi Gemini. Stub định giá trả 200 nên .NET hiện gắn `IsFallback = false`.
+- **Hiện trạng AI (cập nhật 03/12/2026):** `/predict-price` dùng Gradient Boosting học hệ số giá từ 13 đặc trưng; dữ liệu giả lập theo luật. Huấn luyện ngoài dịch vụ, nhập ZIP và giữ phiên bản cũ để hoàn tác. Không nạp được mô hình → luật giá; lỗi HTTP → .NET dùng giá niêm yết. `/chat` dùng Gemini với danh mục/lịch trống từ .NET; thiếu key hoặc Gemini lỗi → trả lời theo luật. Chatbot không tạo booking và không chốt giá. Xem [quy trình Kaggle và nhập ZIP](ai-training.md).
 - **Không dùng** RabbitMQ/Kafka, MassTransit/Wolverine (chỉ có nghĩa với bất đồng bộ).
 
 ## 4. Code architecture — Clean Architecture + Modular Monolith (.NET 10)
