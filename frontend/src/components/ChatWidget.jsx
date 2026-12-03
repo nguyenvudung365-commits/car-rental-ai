@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { FiMessageSquare, FiX, FiSend } from 'react-icons/fi';
+import { Link } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
+import { formatCurrency } from '../utils/formatCurrency';
+
+const QUICK_PROMPTS = ['Gia đình 7 người đi Đà Lạt cuối tuần', 'Xe số tự động dưới 700k/ngày', 'Chính sách hủy đơn thế nào?'];
 
 /**
  * Trợ lý Chat AI nổi (ChatWidget)
@@ -32,10 +36,10 @@ const ChatWidget = () => {
   }, [messages, loading, isOpen]);
 
   // Xử lý gửi tin nhắn tới API backend
-  const handleSendMessage = async (e) => {
+  const handleSendMessage = async (e, preset) => {
     if (e) e.preventDefault();
 
-    const trimmed = inputText.trim();
+    const trimmed = (preset ?? inputText).trim();
     if (!trimmed || loading) return;
 
     // Thêm tin nhắn của người dùng vào giao diện
@@ -51,10 +55,12 @@ const ChatWidget = () => {
        * Body: { message: inputText }
        * Phản hồi mong đợi: { reply: string, isError: boolean }
        */
-      const response = await axiosClient.post('/ai/chat', { message: trimmed });
+      // Gửi kèm 6 lượt gần nhất để trợ lý hiểu ngữ cảnh (bỏ lời chào mặc định).
+      const history = messages.slice(1).slice(-6).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }));
+      const response = await axiosClient.post('/ai/chat', { message: trimmed, history });
       const data = response?.data !== undefined ? response.data : response;
 
-      if (data?.isError) {
+      if (data?.IsError ?? data?.isError) {
         setMessages((prev) => [
           ...prev,
           {
@@ -67,7 +73,8 @@ const ChatWidget = () => {
           ...prev,
           {
             role: 'ai',
-            text: data?.reply || 'Xin lỗi, tôi chưa nhận được câu trả lời cụ thể.',
+            text: data?.Reply || data?.reply || 'Xin lỗi, tôi chưa nhận được câu trả lời cụ thể.',
+            cars: data?.SuggestedCars || [],
           },
         ]);
       }
@@ -117,7 +124,17 @@ const ChatWidget = () => {
                   className={`chat-message-row ${isUser ? 'message-user' : 'message-ai'}`}
                 >
                   <div className="message-bubble">
-                    <p className="message-text">{msg.text}</p>
+                    <p className="message-text" style={{ whiteSpace: 'pre-line' }}>{msg.text}</p>
+                    {msg.cars?.length > 0 && (
+                      <div className="chat-cars">
+                        {msg.cars.map((c) => (
+                          <Link key={c.Id} to={`/cars/${c.Id}`} className="chat-car" onClick={() => setIsOpen(false)}>
+                            <strong>{c.Name}</strong>
+                            <span>{c.Seats} chỗ · {formatCurrency(c.PricePerDay)}/ngày{c.Rating ? ` · ★ ${Number(c.Rating).toFixed(1)}` : ''}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -134,6 +151,14 @@ const ChatWidget = () => {
               </div>
             )}
 
+            {messages.length === 1 && !loading && (
+              <div className="chat-quick">
+                {QUICK_PROMPTS.map((q) => (
+                  <button key={q} type="button" onClick={() => handleSendMessage(null, q)}>{q}</button>
+                ))}
+              </div>
+            )}
+
             <div ref={messagesEndRef} />
           </div>
 
@@ -142,7 +167,9 @@ const ChatWidget = () => {
             <input
               type="text"
               className="chat-input"
-              placeholder="Nhập tin nhắn..."
+              placeholder="Hỏi về xe, giá, ngày thuê..."
+              maxLength={1000}
+              aria-label="Nội dung tin nhắn"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               disabled={loading}
