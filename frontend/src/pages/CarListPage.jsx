@@ -1,296 +1,227 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { FiFilter, FiX } from 'react-icons/fi';
 import axiosClient from '../api/axiosClient';
 import CarCard from '../components/CarCard';
 import Pagination from '../components/Pagination';
+import './car-list.css';
+
+const EMPTY = {
+  type: '', brand: '', transmission: '', fuel: '', seats: '', minPrice: '', maxPrice: '',
+  status: '', availableFrom: '', availableTo: '', sort: '',
+};
+
+// Khóa trên URL ↔ khóa bộ lọc (giữ tương thích link cũ ?type=&maxPrice= từ trang chủ)
+const URL_KEYS = Object.keys(EMPTY);
+
+const SEAT_OPTIONS = [
+  { value: '', label: 'Tất cả' },
+  { value: '4', label: '4 chỗ', min: null, max: 4 },
+  { value: '5', label: '5 chỗ', min: 5, max: 5 },
+  { value: '7', label: '7 chỗ trở lên', min: 7, max: null },
+];
+
+const SORT_OPTIONS = [
+  { value: '', label: 'Mặc định' },
+  { value: 'price_asc', label: 'Giá thấp đến cao' },
+  { value: 'price_desc', label: 'Giá cao đến thấp' },
+  { value: 'rating', label: 'Đánh giá cao nhất' },
+  { value: 'newest', label: 'Mới nhất' },
+];
 
 /**
- * Trang Danh sách xe (CarListPage)
- * Hiển thị danh mục xe cho thuê, bộ lọc tìm kiếm theo loại xe, khoảng giá, trạng thái
- * và phân trang danh sách.
+ * Trang Danh sách xe: bộ lọc nâng cao (hãng, loại, hộp số, nhiên liệu, số chỗ, giá, ngày trống) và sắp xếp.
+ * Bộ lọc đồng bộ lên URL để chia sẻ/quay lại được.
  */
 const CarListPage = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [filters, setFilters] = useState(() =>
+    Object.fromEntries(URL_KEYS.map((k) => [k, searchParams.get(k) || ''])));
+  const [page, setPage] = useState(Number(searchParams.get('page')) || 1);
   const [cars, setCars] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
-  const [page, setPage] = useState(1);
-  const pageSize = 12;
-
-  // Bộ lọc tìm kiếm
-  const [searchParams] = useSearchParams();
-  const [filters, setFilters] = useState({
-    type: searchParams.get('type') || '',
-    minPrice: '',
-    maxPrice: searchParams.get('maxPrice') || '',
-    status: '',
-    availableFrom: '',
-    availableTo: '',
-  });
-
+  const [brands, setBrands] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [showMore, setShowMore] = useState(false);
+  const pageSize = 12;
 
-  /**
-   * Gọi API lấy danh sách xe với các tham số tìm kiếm và phân trang
-   * Endpoint: GET /cars?type=&minPrice=&maxPrice=&status=&page=&pageSize=12
-   */
+  useEffect(() => {
+    axiosClient.get('/cars/brands').then((r) => setBrands(r.data || [])).catch(() => setBrands([]));
+  }, []);
+
   const fetchCars = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-
-      // Chuẩn bị query params
-      const params = {
-        page,
-        pageSize,
-      };
-
+      const params = { Page: page, PageSize: pageSize };
       if (filters.type) params.CarType = filters.type;
+      if (filters.brand) params.Brand = filters.brand;
+      if (filters.transmission) params.Transmission = filters.transmission;
+      if (filters.fuel) params.FuelType = filters.fuel;
+      const seat = SEAT_OPTIONS.find((s) => s.value === filters.seats);
+      if (seat?.min) params.MinSeats = seat.min;
+      if (seat?.max) params.MaxSeats = seat.max;
       if (filters.minPrice) params.MinPrice = Number(filters.minPrice);
       if (filters.maxPrice) params.MaxPrice = Number(filters.maxPrice);
       if (filters.status) params.Status = filters.status;
+      if (filters.sort) params.SortBy = filters.sort;
       // Chỉ lọc xe còn trống khi đã chọn đủ cả hai ngày (API từ chối nếu thiếu một đầu).
       if (filters.availableFrom && filters.availableTo) {
         params.AvailableFrom = filters.availableFrom;
         params.AvailableTo = filters.availableTo;
       }
-      params.Page = params.page;
-      params.PageSize = params.pageSize;
-      delete params.page;
-      delete params.pageSize;
 
-      const response = await axiosClient.get('/cars', { params });
-
-      // Backend trả về dạng { items, totalCount, page, pageSize } hoặc mảng trực tiếp
-      const data = response.data;
-      if (Array.isArray(data)) {
-        setCars(data);
-        setTotalCount(data.length);
-      } else if (data && Array.isArray(data.items)) {
-        setCars(data.items);
-        setTotalCount(data.total ?? data.totalCount ?? data.items.length);
-      } else {
-        setCars([]);
-        setTotalCount(0);
-      }
+      const { data } = await axiosClient.get('/cars', { params });
+      const items = Array.isArray(data) ? data : data?.items || [];
+      setCars(items);
+      setTotalCount(Array.isArray(data) ? items.length : data?.total ?? data?.totalCount ?? items.length);
     } catch (err) {
-      console.error('Lỗi khi tải danh sách xe:', err);
-      setError('Không thể tải danh sách xe. Vui lòng thử lại sau.');
+      setError(err.response?.data?.message || 'Không thể tải danh sách xe. Vui lòng thử lại sau.');
     } finally {
       setLoading(false);
     }
   }, [page, filters]);
 
-  // Tự động gọi API khi component mount hoặc khi page / filters thay đổi
+  useEffect(() => { fetchCars(); }, [fetchCars]);
+
+  // Đồng bộ bộ lọc lên URL
   useEffect(() => {
-    fetchCars();
-  }, [fetchCars]);
+    const next = new URLSearchParams();
+    URL_KEYS.forEach((k) => { if (filters[k]) next.set(k, filters[k]); });
+    if (page > 1) next.set('page', String(page));
+    setSearchParams(next, { replace: true });
+  }, [filters, page, setSearchParams]);
 
-  // Xử lý thay đổi từng trường trong bộ lọc (tự động reset về trang 1)
-  const handleFilterChange = (field, value) => {
-    setFilters((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
+  const set = (field, value) => {
+    setFilters((prev) => ({ ...prev, [field]: value }));
     setPage(1);
   };
 
-  // Đặt lại tất cả các bộ lọc về mặc định
-  const handleResetFilters = () => {
-    setFilters({
-      type: '',
-      minPrice: '',
-      maxPrice: '',
-      status: '',
-      availableFrom: '',
-      availableTo: '',
-    });
-    setPage(1);
-  };
+  const reset = () => { setFilters(EMPTY); setPage(1); };
+  const activeCount = URL_KEYS.filter((k) => k !== 'sort' && filters[k]).length;
+  const today = new Date().toISOString().split('T')[0];
 
   return (
-    <div className="page-container">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+    <div className="page-container car-list-page">
+      <div className="list-head">
         <div>
-          <h1 className="page-title" style={{ marginBottom: '4px' }}>Danh mục xe cho thuê</h1>
-          <p className="text-muted" style={{ fontSize: '0.95rem' }}>
-            Tìm kiếm chiếc xe lý tưởng với mức giá tối ưu và định giá thông minh AI
-          </p>
+          <h1 className="page-title">Danh mục xe cho thuê</h1>
+          <p className="text-muted">Lọc theo nhu cầu, xem đánh giá thật từ khách đã thuê và giá gợi ý bởi AI.</p>
         </div>
-        {totalCount > 0 && (
-          <span className="text-muted" style={{ fontSize: '0.9rem', fontWeight: '500' }}>
-            Tổng cộng: <strong style={{ color: '#111827' }}>{totalCount}</strong> xe
-          </span>
-        )}
+        <label className="sort-select">
+          <span>Sắp xếp</span>
+          <select value={filters.sort} onChange={(e) => set('sort', e.target.value)} aria-label="Sắp xếp danh sách xe">
+            {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
       </div>
 
-      {/* Thanh lọc (Filter Bar) */}
-      <div className="filter-bar">
-        {/* Phân loại xe: All, Sedan, SUV, Truck, Van, Hatchback */}
-        <div className="filter-group">
-          <label htmlFor="filter-type">Loại xe</label>
-          <select
-            id="filter-type"
-            value={filters.type}
-            onChange={(e) => handleFilterChange('type', e.target.value)}
-          >
-            <option value="">Tất cả các loại</option>
-            <option value="Sedan">Sedan</option>
-            <option value="SUV">SUV</option>
-            <option value="Hatchback">Hatchback</option>
-            <option value="MPV">MPV (Đa dụng)</option>
-            <option value="Pickup">Pickup (Bán tải)</option>
-            <option value="Luxury">Luxury (Hạng sang)</option>
-          </select>
-        </div>
-
-        {/* Giá tối thiểu */}
-        <div className="filter-group">
-          <label htmlFor="filter-min-price">Giá tối thiểu (VNĐ)</label>
-          <input
-            id="filter-min-price"
-            type="number"
-            min="0"
-            step="50000"
-            placeholder="vd: 500.000"
-            value={filters.minPrice}
-            onChange={(e) => handleFilterChange('minPrice', e.target.value)}
-          />
-        </div>
-
-        {/* Giá tối đa */}
-        <div className="filter-group">
-          <label htmlFor="filter-max-price">Giá tối đa (VNĐ)</label>
-          <input
-            id="filter-max-price"
-            type="number"
-            min="0"
-            step="50000"
-            placeholder="vd: 3.000.000"
-            value={filters.maxPrice}
-            onChange={(e) => handleFilterChange('maxPrice', e.target.value)}
-          />
-        </div>
-
-        {/* Trạng thái xe: All, Available, Rented, Maintenance */}
-        <div className="filter-group">
-          <label htmlFor="filter-status">Trạng thái</label>
-          <select
-            id="filter-status"
-            value={filters.status}
-            onChange={(e) => handleFilterChange('status', e.target.value)}
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="SanSang">Sẵn sàng</option>
-            <option value="DangThue">Đang thuê</option>
-            <option value="BaoTri">Bảo trì</option>
-            <option value="NgungHoatDong">Ngừng hoạt động</option>
-          </select>
-        </div>
-
-        {/* Lọc xe còn trống theo khoảng ngày thuê */}
-        <div className="filter-group">
-          <label htmlFor="filter-available-from">Ngày nhận xe</label>
-          <input
-            id="filter-available-from"
-            type="date"
-            min={new Date().toISOString().split('T')[0]}
-            value={filters.availableFrom}
-            onChange={(e) => handleFilterChange('availableFrom', e.target.value)}
-          />
-        </div>
-        <div className="filter-group">
-          <label htmlFor="filter-available-to">Ngày trả xe</label>
-          <input
-            id="filter-available-to"
-            type="date"
-            min={filters.availableFrom || new Date().toISOString().split('T')[0]}
-            value={filters.availableTo}
-            onChange={(e) => handleFilterChange('availableTo', e.target.value)}
-          />
-        </div>
-
-        {/* Nút đặt lại bộ lọc */}
-        {(filters.type || filters.minPrice || filters.maxPrice || filters.status || filters.availableFrom || filters.availableTo) && (
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleResetFilters}
-            style={{ alignSelf: 'flex-end', height: '38px', whiteSpace: 'nowrap' }}
-          >
-            Đặt lại lọc
+      <div className="filter-panel">
+        <div className="filter-row">
+          <div className="filter-group">
+            <label htmlFor="f-type">Loại xe</label>
+            <select id="f-type" value={filters.type} onChange={(e) => set('type', e.target.value)}>
+              <option value="">Tất cả</option>
+              <option value="Sedan">Sedan</option>
+              <option value="SUV">SUV</option>
+              <option value="Hatchback">Hatchback</option>
+              <option value="MPV">MPV (Đa dụng)</option>
+              <option value="Pickup">Bán tải</option>
+              <option value="Luxury">Hạng sang</option>
+            </select>
+          </div>
+          <div className="filter-group">
+            <label htmlFor="f-brand">Hãng xe</label>
+            <select id="f-brand" value={filters.brand} onChange={(e) => set('brand', e.target.value)}>
+              <option value="">Tất cả hãng</option>
+              {brands.map((b) => <option key={b} value={b}>{b}</option>)}
+            </select>
+          </div>
+          <div className="filter-group">
+            <label htmlFor="f-seats">Số chỗ</label>
+            <select id="f-seats" value={filters.seats} onChange={(e) => set('seats', e.target.value)}>
+              {SEAT_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+          </div>
+          <div className="filter-group">
+            <label htmlFor="f-tx">Hộp số</label>
+            <select id="f-tx" value={filters.transmission} onChange={(e) => set('transmission', e.target.value)}>
+              <option value="">Tất cả</option>
+              <option value="SoTuDong">Số tự động</option>
+              <option value="SoSan">Số sàn</option>
+            </select>
+          </div>
+          <div className="filter-group">
+            <label htmlFor="f-fuel">Nhiên liệu</label>
+            <select id="f-fuel" value={filters.fuel} onChange={(e) => set('fuel', e.target.value)}>
+              <option value="">Tất cả</option>
+              <option value="Xang">Xăng</option>
+              <option value="Dau">Dầu diesel</option>
+              <option value="Dien">Điện</option>
+              <option value="Hybrid">Hybrid</option>
+            </select>
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm more-toggle" onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
+            <FiFilter aria-hidden="true" /> {showMore ? 'Ẩn bớt' : 'Thêm bộ lọc'}
           </button>
+        </div>
+
+        {showMore && (
+          <div className="filter-row">
+            <div className="filter-group">
+              <label htmlFor="f-min">Giá từ (VNĐ/ngày)</label>
+              <input id="f-min" type="number" min="0" step="50000" placeholder="400000" value={filters.minPrice} onChange={(e) => set('minPrice', e.target.value)} />
+            </div>
+            <div className="filter-group">
+              <label htmlFor="f-max">Giá đến (VNĐ/ngày)</label>
+              <input id="f-max" type="number" min="0" step="50000" placeholder="1500000" value={filters.maxPrice} onChange={(e) => set('maxPrice', e.target.value)} />
+            </div>
+            <div className="filter-group">
+              <label htmlFor="f-from">Ngày nhận xe</label>
+              <input id="f-from" type="date" min={today} value={filters.availableFrom} onChange={(e) => set('availableFrom', e.target.value)} />
+            </div>
+            <div className="filter-group">
+              <label htmlFor="f-to">Ngày trả xe</label>
+              <input id="f-to" type="date" min={filters.availableFrom || today} value={filters.availableTo} onChange={(e) => set('availableTo', e.target.value)} />
+            </div>
+            <div className="filter-group">
+              <label htmlFor="f-status">Trạng thái</label>
+              <select id="f-status" value={filters.status} onChange={(e) => set('status', e.target.value)}>
+                <option value="">Tất cả</option>
+                <option value="SanSang">Sẵn sàng</option>
+                <option value="DangThue">Đang thuê</option>
+                <option value="BaoTri">Bảo trì</option>
+              </select>
+            </div>
+          </div>
+        )}
+
+        {activeCount > 0 && (
+          <div className="filter-summary">
+            <span>{activeCount} bộ lọc đang áp dụng · {totalCount} xe phù hợp</span>
+            <button type="button" className="link-btn" onClick={reset}><FiX aria-hidden="true" /> Xóa bộ lọc</button>
+          </div>
         )}
       </div>
 
-      {/* Hiển thị lỗi nếu có */}
-      {error && (
-        <div
-          style={{
-            padding: '16px',
-            backgroundColor: '#fee2e2',
-            border: '1px solid #fca5a5',
-            borderRadius: '8px',
-            color: '#b91c1c',
-            marginBottom: '24px',
-            textAlign: 'center',
-          }}
-        >
-          {error}
-        </div>
-      )}
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
 
-      {/* Hiệu ứng tải trang */}
       {loading ? (
-        <div style={{ padding: '60px 0', textAlign: 'center' }}>
-          <div className="loading-spinner" />
-          <p className="text-muted" style={{ marginTop: '12px' }}>Đang tải danh sách xe...</p>
-        </div>
+        <div className="list-loading"><div className="loading-spinner" /><p className="text-muted">Đang tải danh sách xe...</p></div>
       ) : cars.length > 0 ? (
         <>
-          {/* Lưới hiển thị các thẻ xe */}
           <div className="car-grid">
-            {cars.map((car) => (
-              <CarCard key={car.CarId ?? car.carId ?? car.Id ?? car.id} car={car} />
-            ))}
+            {cars.map((car) => <CarCard key={car.Id ?? car.id} car={car} />)}
           </div>
-
-          {/* Thành phần phân trang */}
-          <Pagination
-            currentPage={page}
-            totalCount={totalCount}
-            pageSize={pageSize}
-            onPageChange={(newPage) => {
-              setPage(newPage);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
+          <Pagination currentPage={page} totalCount={totalCount} pageSize={pageSize}
+            onPageChange={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
         </>
       ) : (
-        /* Trường hợp không tìm thấy dữ liệu */
-        <div
-          style={{
-            textAlign: 'center',
-            padding: '64px 16px',
-            backgroundColor: '#ffffff',
-            borderRadius: '8px',
-            border: '1px solid #e5e7eb',
-            margin: '24px 0',
-          }}
-        >
-          
-          <h2 style={{ fontSize: '1.25rem', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>
-            Không tìm thấy xe nào phù hợp
-          </h2>
-          <p className="text-muted" style={{ marginBottom: '20px' }}>
-            Vui lòng thử điều chỉnh lại bộ lọc hoặc khoảng giá tìm kiếm của bạn.
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={handleResetFilters}
-          >
-            Xem tất cả xe
-          </button>
+        <div className="empty-state">
+          <h2>Không tìm thấy xe nào phù hợp</h2>
+          <p className="text-muted">Thử bỏ bớt bộ lọc hoặc hỏi trợ lý AI ở góc phải để được gợi ý.</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={reset}>Xem tất cả xe</button>
         </div>
       )}
     </div>
