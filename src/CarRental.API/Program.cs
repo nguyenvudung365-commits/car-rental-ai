@@ -110,9 +110,9 @@ builder.Services.AddAuthentication(options =>
             var db = ctx.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
             var user = await db.Customers.AsNoTracking()
                 .Where(c => c.Id == userId)
-                .Select(c => new { c.IsLocked, c.Role })
+                .Select(c => new { c.IsLocked, c.IsDeleted, c.IsEmailVerified, c.Role })
                 .FirstOrDefaultAsync(ctx.HttpContext.RequestAborted);
-            if (user is null || user.IsLocked || user.Role.ToString() != ctx.Principal!.FindFirstValue(ClaimTypes.Role))
+            if (user is null || user.IsLocked || user.IsDeleted || !user.IsEmailVerified || user.Role.ToString() != ctx.Principal!.FindFirstValue(ClaimTypes.Role))
                 ctx.Fail("Phiên đăng nhập không còn hiệu lực.");
         }
     };
@@ -125,6 +125,15 @@ builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 builder.Services.AddScoped<ICustomerRepository, CustomerRepository>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddCustomersModule();
+builder.Services.Configure<EmailOtpOptions>(builder.Configuration.GetSection("EmailOtp"));
+builder.Services.AddKeyedScoped<CarRental.Application.Modules.Notifications.IEmailSender>("otp", (sp, _) =>
+{
+    var otp = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<EmailOtpOptions>>().Value;
+    return new CarRental.Infrastructure.Notifications.SmtpEmailSender(Microsoft.Extensions.Options.Options.Create(
+        new CarRental.Infrastructure.Notifications.NotificationOptions { Smtp = otp.Smtp }));
+});
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<EmailVerificationService>();
 
 // --- Dependency Injection: Car ---
 builder.Services.AddScoped<ICarRepository, CarRepository>();
@@ -140,6 +149,10 @@ builder.Services.AddHttpClient<IAiPricingClient, AiPricingClient>(client =>
 
 // --- Dependency Injection: Booking ---
 builder.Services.AddBookingsModule(builder.Configuration);
+
+// --- Tính năng cho khách + AI: đánh giá, yêu thích, hoàn tiền, VNPay, thông báo, chatbot ---
+builder.Services.AddCustomerExperienceModule(builder.Configuration, builder.Environment);
+builder.Services.AddBookingNotifications();
 
 // --- Dependency Injection: Reports ---
 builder.Services.AddScoped<IReportRepository, ReportRepository>();
@@ -209,6 +222,7 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 
