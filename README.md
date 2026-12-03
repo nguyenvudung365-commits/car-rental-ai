@@ -10,29 +10,32 @@
 
 ## Tổng quan
 
-Code hiện tại: khách chọn xe và ngày thuê → React gọi .NET để báo giá/đặt xe → .NET gọi FastAPI rồi tính giá cuối. FastAPI mới trả giá gốc, chưa có model ML hoặc chatbot Gemini thật. Nếu gọi định giá lỗi sau timeout/retry, client .NET trả giá niêm yết với `IsFallback = true`; các kiểm tra nghiệp vụ đặt xe vẫn áp dụng.
+Code hiện tại: khách chọn xe và ngày thuê → React gọi .NET để báo giá/đặt xe → .NET gọi FastAPI rồi tính giá cuối. FastAPI dự đoán giá theo ngày bằng mô hình đã huấn luyện và tư vấn xe theo danh mục hiện có. Nếu gọi định giá lỗi sau timeout/retry, client .NET trả giá niêm yết với `IsFallback = true`; các kiểm tra nghiệp vụ đặt xe vẫn áp dụng.
 
 | Thành phần | Công nghệ | Port |
 |---|---|---|
 | Backend | .NET 10, Clean Architecture + Modular Monolith | 5001 |
-| AI Service | FastAPI Python độc lập; ML và Gemini mới là kế hoạch | 5002 |
+| AI Service | FastAPI, scikit-learn và Gemini (tùy chọn) | 5002 |
 | Frontend | React + Vite (phục vụ qua nginx) | 3000 |
 | Database | SQL Server 2022 | 1433 |
 | Object Storage | MinIO — lưu ảnh xe, chỉ nhận WebP | 9000 (API), 9001 (console) |
 
 ## Trạng thái hiện tại
 
-Đối chiếu code local ngày 26/10/2026, gồm thay đổi chưa commit. "Đã có code" không có nghĩa đã kiểm thử hoặc nghiệm thu trên môi trường chạy thật.
+Phạm vi đã chuyển và các bước nghiệm thu còn lại được ghi trong [bàn giao việc của Năng](docs/tong-quan-du-an-cho-nang.md).
 
 | Hạng mục | Trạng thái |
 |---|---|
 | Auth (đăng ký, đăng nhập JWT, phân quyền Customer/Staff/Admin) | Đã có |
 | Quản lý xe (CRUD, lọc, phân trang, upload/chọn ảnh chính/xóa ảnh WebP) | Đã có backend và trang quản trị; URL ảnh/casing UI còn cần đối chiếu |
 | Đặt xe, báo giá, lịch đã đặt, xem/xác nhận/hủy | Đã có; create dùng transaction và khóa dòng xe chống trùng đồng thời, chặn hủy đơn đang thuê |
-| Gọi AI định giá | Client đã có timeout 2s mỗi lần gọi, retry 2, fallback và test; FastAPI vẫn là stub |
+| Gọi AI định giá | Mô hình Gradient Boosting thật (dataset mô phỏng mùa vụ + nhu cầu), .NET gửi tỉ lệ nhu cầu thực tế; client timeout 2s, retry 2, fallback |
 | Test .NET | Có test giá, retry, correlation ID, validation/metadata và integration booking/ảnh/quan hệ payment; không chỉ có PricingCalculator |
-| Thanh toán, nhận/trả xe, hợp đồng PDF | Chưa có API |
-| Chatbot Gemini, báo cáo doanh thu | Có UI; chưa có backend proxy chat/API báo cáo, FastAPI chat chỉ echo |
+| Thanh toán, nhận/trả xe, hợp đồng PDF | Đã có API ghi nhận thanh toán, nhận/trả xe và tải hợp đồng |
+| Chatbot tư vấn chọn xe | `POST /api/ai/chat` → FastAPI: dùng danh mục xe + lịch trống; Gemini khi có key, không có key vẫn trả lời bằng bộ phân tích luật |
+| Đánh giá, yêu thích, xe tương tự, bộ lọc nâng cao | Đã có API + UI (xem `docs/api-contract.md` mục 4j) |
+| Hủy đơn + hoàn tiền, thanh toán VNPay | Đã có. VNPay cần `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` sandbox |
+| Xác minh đăng ký bằng OTP email | Docker local chuyển mã đăng ký vào hộp thư Mailpit trên cổng 8025 |
 
 Nguồn tra cứu: [API theo code](docs/api-contract.md), [kiến trúc](docs/architecture.md), [backlog theo chức năng](docs/jira-backlog-theo-chuc-nang.md). [Kế hoạch tuần](docs/weekly-plan.md) mô tả mục tiêu triển khai, không phải trạng thái hoàn thành.
 
@@ -46,8 +49,8 @@ flowchart LR
     API -->|EF Core| DB[(SQL Server :1433)]
     API -->|Upload / URL ảnh| MinIO[(MinIO :9000)]
     API -->|HTTP timeout 2s retry 2| AI[FastAPI :5002]
-    AI -.->|dự kiến| ML[XGBoost / RF]
-    AI -.->|dự kiến| Gemini[Gemini API]
+    AI -->|CPU| ML[Gradient Boosting]
+    AI -.->|khi có khóa| Gemini[Gemini API]
 ```
 
 - Code: Clean Architecture 5 project, bên trong Domain/Application chia module Cars / Bookings / Customers.
@@ -56,12 +59,14 @@ flowchart LR
 
 Chi tiết: [docs/architecture.md](docs/architecture.md)
 
+Huấn luyện AI giá: tải [notebook Kaggle](ai-service/notebooks/train_price_kaggle.ipynb), chạy CPU, tải ZIP và nhập về dự án theo [hướng dẫn](docs/ai-training.md). Docker dùng artifact đã nhập, không tự huấn luyện. Chatbot dùng Gemini API, không fine-tuning và không dùng Grok.
+
 ## Công nghệ
 
 | Lớp | Tech | Ghi chú |
 |---|---|---|
 | Backend | .NET 10, EF Core, JWT | Clean Arch 5 project, Modular Monolith |
-| AI | FastAPI + Pydantic; ML/Gemini chưa tích hợp | 3 endpoint: `/health`, `/predict-price`, `/chat` |
+| AI | FastAPI, Pydantic, scikit-learn và Gemini | `/health`, `/model-info`, `/predict-price`, `/chat` |
 | Frontend | React + Vite | Gọi API qua JWT |
 | DB | SQL Server | 6 bảng: Customer, Car, CarImage, Booking, Payment, ReturnRecord |
 | Lưu trữ | MinIO | Bucket `car-rental`, ảnh xe định dạng WebP |
@@ -104,7 +109,43 @@ Quy tắc: Domain không tham chiếu gì. Application chỉ tham chiếu Domain
 
 ## Bắt đầu nhanh
 
+### Chạy demo Docker trên Windows
+
+Mở PowerShell ở thư mục chứa `CarRental.slnx`, khởi động Docker Desktop ở chế độ Linux containers rồi chạy:
+
+```powershell
+.\scripts\init-demo-env.ps1
+docker compose up -d --build
+docker compose ps -a
+```
+
+Script tạo `.env` với các khóa ngẫu nhiên khi chưa có tệp. Nếu đã dùng bản cũ, bổ sung `OTP_HASH_KEY` ngẫu nhiên riêng ít nhất 32 ký tự vào `.env` và giữ cấu hình DB hiện có. Ví dụ PowerShell để sinh giá trị mới: `[guid]::NewGuid().ToString('N')`. Container `createbuckets` kết thúc với mã 0 sau khi tạo bucket. Kho ảnh demo dùng image tương thích MinIO của pgsty, cố định bằng digest trong Compose.
+
+1. Mở [trang đăng ký](http://localhost:3000/register). Nhập họ tên, email thử (ví dụ `nang.demo@example.test`), số điện thoại và mật khẩu. Nhấn **Đăng ký**.
+2. Mở [hộp thư Mailpit trên máy](http://localhost:8025). Chọn thư **Mã xác minh Car Rental AI** gửi đến đúng địa chỉ vừa nhập. Hộp thư này nhận mã trong Docker, không cần đăng nhập nhà cung cấp.
+3. Quay lại trang **Xác minh email**, nhập đủ 6 số và nhấn **Xác minh và đăng nhập**. Kiểm tra trang cá nhân, đăng xuất rồi đăng nhập lại. Nếu cần mã mới, dùng **Gửi lại mã** sau 60 giây. Thư mới nhất có hiệu lực 5 phút.
+4. Để thử chatbot hoặc đặt xe trên DB trống, dùng tài khoản quản trị đã seed (xem `SEED_ADMIN_EMAIL` và mật khẩu trên máy), thêm ít nhất một xe sẵn sàng trong trang quản trị. Đăng nhập bằng khách đã xác minh, xem xe, chọn lịch trống và thử báo giá. Mở [health AI](http://localhost:5002/health) để kiểm tra model. Chat có chế độ theo luật khi chưa đặt khóa Gemini. Thanh toán thử qua VNPay cần merchant sandbox và cấu hình IPN riêng.
+
+Mailpit chỉ phục vụ demo trên máy và dùng cấu hình thư riêng của OTP. Môi trường có người dùng thật cần máy chủ gửi thư cho miền của ứng dụng qua các biến `EmailOtp__Smtp__Host`, `Port`, `EnableSsl`, `User`, `Password`, `From` (cùng tiền tố), cùng `EmailOtp__HashKey`. Dừng demo bằng `docker compose stop`; chạy lại bằng `docker compose start`.
+
 Yêu cầu: Docker Desktop. Chạy backend riêng cần thêm .NET 10 SDK.
+
+### Cấu hình dịch vụ thật khi thử local
+
+Docker Compose đọc `.env` và ánh xạ biến cho từng dịch vụ. Để OTP gửi qua Gmail,
+đặt `OTP_SMTP_HOST=smtp.gmail.com`, `OTP_SMTP_PORT=587`, `OTP_SMTP_ENABLE_SSL=true`,
+`OTP_SMTP_USER` và `OTP_SMTP_FROM` là địa chỉ Gmail gửi thư, `OTP_SMTP_PASSWORD` là App Password.
+Khi đó lấy OTP từ hộp thư của người đăng ký, không lấy từ Mailpit. Giữ `OTP_HASH_KEY` riêng ít nhất 32 ký tự.
+
+VNPay dùng `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAY_URL` của sandbox.
+Khi thử trên máy, đặt `VNPAY_RETURN_URL=http://localhost:3000/payment/vnpay-return`.
+Nếu chưa có IPN công khai, dùng `VNPAY_CONFIRM_ON_RETURN=true` cho sandbox local;
+môi trường thật phải để `false` và cấu hình IPN. Không dùng URL trang kết quả của dự án khác.
+
+Chatbot đọc `GEMINI_API_KEY` và `GEMINI_MODEL`; khóa trống hoặc `CHANGE_ME` dùng câu trả lời theo luật.
+Các biến `Llm__*`, `LlmDuPhong__*` và Groq chưa được chatbot hỗ trợ.
+Chỉ lưu khóa thật trong `.env`, không trong tệp mẫu. Sau khi đổi cấu hình, chạy
+`docker compose up -d api ai` để tạo lại container cần thiết; `docker compose restart` không nạp lại biến từ `.env`.
 
 ```bash
 git clone https://github.com/nguyenvudung365-commits/car-rental-ai.git
@@ -184,7 +225,7 @@ Giới hạn [400.000đ, 1.500.000đ] / ngày
 
 Khi hết lượt gọi AI mà không nhận được giá hợp lệ, client trả `BasePricePerDay` trong trường giá dự đoán cùng `IsFallback = true`; booking lưu lại giá này và correlation ID. `OverridePrice` vẫn ưu tiên cao nhất và giá cuối vẫn bị clamp. Timeout là 2 giây mỗi lần, tối đa 3 lần gọi với backoff 200/400 ms, không phải tổng thời gian 2 giây.
 
-Stub FastAPI hiện trả HTTP 200 với `model_used = "stub_fallback"`; client chỉ đọc giá nên trường hợp này vẫn có `IsFallback = false`. Chi tiết schema và các điểm AI chưa nối: [API contract](docs/api-contract.md#5-net--fastapi).
+Khi mô hình chưa nạp được, FastAPI vẫn trả giá theo luật với `model_used = "rule_based_v1"`. Nếu .NET nhận được giá hợp lệ thì `IsFallback = false`. [Hợp đồng API định giá](docs/api-contract.md#5-net--fastapi).
 
 ## Nguồn Tài Liệu
 

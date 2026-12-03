@@ -1,0 +1,76 @@
+/* Thành phần dùng chung cho các trang khách (đồng bộ màu xanh lục với trang chủ). */
+:root {
+  --brand-900: #064e3b;
+  --brand-700: #047857;
+  --brand-500: #10b981;
+  --brand-50: #ecfdf5;
+  --brand-100: #d1fae5;
+  --ink: #111827;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --gold: #f59e0b;
+  --radius-lg: 16px;
+}
+
+/* Sao đánh giá */
+.stars { display: inline-flex; gap: 2px; color: var(--gold); line-height: 1; vertical-align: middle; }
+.stars-input button { background: none; border: 0; padding: 4px; color: var(--gold); cursor: pointer; font-size: inherit; min-width: 36px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
+.stars-input button:focus-visible { outline: 3px solid var(--brand-500); outline-offset: 1px; }
+.star-gold { color: var(--gold); }
+
+/* Nút yêu thích */
+.fav-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fff; color: #9ca3af; border-radius: 999px; padding: 8px 12px; cursor: pointer; font-weight: 600; font-size: .9rem; min-height: 40px; transition: color .15s, border-color .15s, transform .15s; }
+.fav-btn:hover { color: #e11d48; border-color: #fecdd3; }
+.fav-btn.is-active { color: #e11d48; border-color: #fda4af; background: #fff1f2; }
+.fav-btn:focus-visible { outline: 3px solid var(--brand-500); outline-offset: 2px; }
+.fav-btn:disabled { opacity: .7; cursor: wait; }
+.fav-btn-floating { position: absolute; top: 10px; right: 10px; padding: 0; width: 40px; justify-content: center; box-shadow: var(--shadow-md); font-size: 1.05rem; }
+
+/* Bổ sung cho thẻ xe */
+.car-card-image-wrapper { position: relative; }
+.car-card-specs-row { display: flex; flex-wrap: wrap; gap: 10px; color: #4b5563; font-size: .82rem; margin: 6px 0; }
+.car-card-specs-row span { display: inline-flex; align-items: center; gap: 4px; }
+.car-card-rating { display: flex; align-items: center; gap: 4px; font-size: .85rem; color: #374151; margin-bottom: 6px; }
+.car-card-rating span { color: var(--muted); }
+.car-card-reasons { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.car-card-reasons span { background: var(--brand-50); color: var(--brand-700); border-radius: 999px; padding: 2px 8px; font-size: .75rem; font-weight: 600; }
+
+/* Thông báo */
+.alert { padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; font-size: .92rem; border: 1px solid; }
+.alert-error { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+.alert-success { background: var(--brand-50); border-color: #a7f3d0; color: #065f46; }
+.alert-info { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+.link-btn { background: none; border: 0; color: var(--brand-700); font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 6px; }
+.link-btn:hover { text-decoration: underline; }
+
+/* Hộp thoại */
+.cx-modal-overlay { position: fixed; inset: 0; background: rgba(17, 24, 39, .55); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+.cx-modal { background: #fff; border-radius: var(--radius-lg); width: min(520px, 100%); max-height: 90vh; overflow-y: auto; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0,0,0,.35); }
+.cx-modal h2 { font-size: 1.25rem; margin-bottom: 4px; }
+.cx-modal .sub { color: var(--muted); margin-bottom: 16px; font-size: .92rem; }
+.cx-modal textarea { width: 100%; border: 1px solid #d1d5db; border-radius: 10px; padding: 10px 12px; font: inherit; resize: vertical; }
+.cx-modal textarea:focus { outline: 2px solid var(--brand-500); border-color: transparent; }
+.cx-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.refund-box { background: #f9fafb; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
+.refund-box .row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.refund-box .row strong { color: var(--ink); }
+.refund-box .big { font-size: 1.25rem; color: var(--brand-700); }
+.policy-list { list-style: none; font-size: .85rem; color: #4b5563; margin-top: 8px; }
+.policy-list li { padding: 2px 0; }
+.policy-list li.current { color: var(--brand-700); font-weight: 700; }
+
+/* Nút VNPay */
+.btn-vnpay { background: #005baa; color: #fff; border: 0; border-radius: 10px; padding: 10px 18px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.btn-vnpay:hover:not(:disabled) { background: #00427c; }
+.btn-vnpay:disabled { opacity: .6; cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) { .fav-btn { transition: none; } }
+
+/* Gợi ý xe và câu hỏi nhanh trong chatbot */
+.chat-cars { display: grid; gap: 6px; margin-top: 8px; }
+.chat-car { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; color: var(--ink); font-size: .85rem; }
+.chat-car:hover { border-color: var(--brand-500); background: var(--brand-50); }
+.chat-car span { color: var(--muted); font-size: .78rem; }
+.chat-quick { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.chat-quick button { text-align: left; background: var(--brand-50); color: var(--brand-700); border: 1px solid #a7f3d0; border-radius: 10px; padding: 8px 10px; font-size: .82rem; cursor: pointer; }
+.chat-quick button:hover { background: var(--brand-100); }
