@@ -1,0 +1,43 @@
+{
+  "model_name": "gradient_boosting_v1",
+  "trained_at": "2026-11-20",
+  "n_samples": 30000,
+  "seed": 42,
+  "features": [
+    "car_type",
+    "car_age_years",
+    "seats",
+    "rental_days",
+    "base_price_per_day",
+    "month",
+    "weekend_share",
+    "holiday_share",
+    "tet_share",
+    "summer_share",
+    "low_share",
+    "lead_days",
+    "demand_ratio"
+  ],
+  "target": "multiplier = price_per_day / base_price_per_day",
+  "metrics": {
+    "random_forest_v1": {
+      "mae_multiplier": 0.021623561698768366,
+      "r2": 0.9494509204758055,
+      "mae_vnd_at_mean_base": 22895.531676428916
+    },
+    "gradient_boosting_v1": {
+      "mae_multiplier": 0.01648505258093778,
+      "r2": 0.9739861395210196,
+      "mae_vnd_at_mean_base": 17454.75832392381
+    }
+  },
+  "base_price_range": [
+    400000.0,
+    3000000.0
+  ],
+  "rental_days_range": [
+    1.0,
+    21.0
+  ],
+  "train_seconds": 20.4
+}
