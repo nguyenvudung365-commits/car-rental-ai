@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect } from 'react';
 import axiosClient from '../api/axiosClient';
 
 // Khởi tạo Context cho xác thực người dùng
@@ -8,19 +8,18 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [profile, setProfile] = useState(null);
 
   // Khi ứng dụng khởi chạy, đọc token và thông tin user từ localStorage
   useEffect(() => {
     try {
       const storedToken = localStorage.getItem('token');
-      const storedUser = localStorage.getItem('user');
-
-      if (storedToken && storedToken !== 'undefined') {
+      const storedUser = JSON.parse(localStorage.getItem('user'));
+      if (storedToken && storedToken !== 'undefined' && storedUser?.role) {
         setToken(storedToken);
-      }
-      if (storedUser && storedUser !== '{}') {
-        setUser(JSON.parse(storedUser));
+        setUser(storedUser);
+      } else {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
       }
     } catch (error) {
       console.error('Lỗi khi đọc thông tin đăng nhập từ localStorage:', error);
@@ -52,7 +51,7 @@ export const AuthProvider = ({ children }) => {
     const receivedToken = data.Token ?? data.token;
     const role = data.Role ?? data.role;
     const fullName = data.FullName ?? data.fullName;
-    if (!receivedToken) throw new Error('Phản hồi đăng nhập không có token');
+    if (!receivedToken || !role) throw new Error('Phản hồi đăng nhập thiếu thông tin phiên.');
 
     const userData = { fullName, role };
 
@@ -93,13 +92,12 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
   };
 
-  // Làm mới hạng thành viên/ảnh đại diện từ /auth/me (hiển thị trên Navbar)
-  const refreshProfile = async () => {
-    try {
-      const { data } = await axiosClient.get('/auth/me');
-      setProfile(data);
-    } catch { /* bỏ qua: không ảnh hưởng phiên đăng nhập */ }
-  };
+  const refreshProfile = useCallback(({ FullName, AvatarKey }) => {
+    if (!token || token !== localStorage.getItem('token')) return;
+    const updated = { role: user.role, fullName: FullName, avatarKey: AvatarKey };
+    localStorage.setItem('user', JSON.stringify(updated));
+    setUser(current => current?.fullName === FullName && current?.avatarKey === AvatarKey ? current : updated);
+  }, [token, user?.role]);
 
   // Các biến tiện ích kiểm tra quyền
   const isAdmin = user?.role === 'Admin';
@@ -114,6 +112,7 @@ export const AuthProvider = ({ children }) => {
     login,
     register,
     verifyEmail,
+    refreshProfile,
     logout,
   };
 

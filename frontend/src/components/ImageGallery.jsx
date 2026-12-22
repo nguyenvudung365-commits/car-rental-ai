@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { imageUrl, isPrimaryImage } from '../utils/imageUrl';
+import VehicleIllustration from './VehicleIllustration';
 
 /**
  * Bộ sưu tập hình ảnh xe (ImageGallery)
@@ -8,7 +9,7 @@ import { imageUrl, isPrimaryImage } from '../utils/imageUrl';
  * @param {Object} props
  * @param {Array<{ id: string|number, url: string, isThumbnail?: boolean }>} [props.images] - Danh sách hình ảnh
  */
-const ImageGallery = ({ images = [] }) => {
+const ImageGallery = ({ images = [], type, carId }) => {
   const imageList = Array.isArray(images) ? images : [];
 
   // Tìm index của ảnh thumbnail mặc định (nếu có)
@@ -31,9 +32,9 @@ const ImageGallery = ({ images = [] }) => {
     return (
       <div className="image-gallery-empty" aria-label="Không có hình ảnh">
         <div className="gallery-placeholder-box">
-          <span className="placeholder-icon" style={{ fontSize: '4rem' }}>🚗</span>
+          <VehicleIllustration type={type} variant={carId} />
           <p className="placeholder-text" style={{ marginTop: '8px', color: '#6b7280' }}>
-            Chưa có hình ảnh cho xe này
+            Hình minh họa · Chưa có ảnh thực tế
           </p>
         </div>
       </div>
@@ -57,7 +58,7 @@ const ImageGallery = ({ images = [] }) => {
           />
         ) : (
           <div className="gallery-main-placeholder">
-            <span className="placeholder-icon" style={{ fontSize: '4rem' }}>🚗</span>
+            <VehicleIllustration type={type} variant={carId} />
             <p style={{ marginTop: '8px', color: '#6b7280' }}>Không thể tải hình ảnh</p>
           </div>
         )}

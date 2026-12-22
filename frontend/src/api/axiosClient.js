@@ -27,7 +27,9 @@ axiosClient.interceptors.request.use(
 axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && error.config?.headers?.Authorization
+      && error.config.headers.Authorization === `Bearer ${localStorage.getItem('token')}`
+      && !['/auth/login', '/auth/verify-otp'].includes(error.config.url)) {
       // Xóa thông tin đăng nhập và điều hướng người dùng về trang đăng nhập
       localStorage.removeItem('token');
       localStorage.removeItem('user');

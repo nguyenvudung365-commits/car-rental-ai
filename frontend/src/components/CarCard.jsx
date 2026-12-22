@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { primaryImageOf } from '../utils/imageUrl';
-import { FiImage, FiUsers, FiSettings, FiDroplet } from 'react-icons/fi';
+import { FiUsers, FiSettings, FiDroplet } from 'react-icons/fi';
+import VehicleIllustration from './VehicleIllustration';
 import { FaStar } from 'react-icons/fa';
 import { formatCurrency } from '../utils/formatCurrency';
 import { carStatusLabel, carTypeLabel, normalizeCarStatus, transmissionLabel, fuelLabel } from '../utils/carLabels';
@@ -11,8 +12,7 @@ import FavoriteButton from './FavoriteButton';
  * Thẻ hiển thị thông tin tóm tắt xe (CarCard)
  * Nhận vào prop `car` (hoặc các thuộc tính trải phẳng). `reasons`: lý do gợi ý (xe tương tự).
  */
-const CarCard = ({ car: carProp, reasons, ...rest }) => {
-  const navigate = useNavigate();
+const CarCard = ({ car: carProp, reasons, dateQuery = '', ...rest }) => {
   const [imgError, setImgError] = useState(false);
 
   // Hỗ trợ cả 2 cách truyền props: <CarCard car={item} /> hoặc <CarCard {...item} />
@@ -32,36 +32,19 @@ const CarCard = ({ car: carProp, reasons, ...rest }) => {
   const status = normalizeCarStatus(car.Status ?? car.status);
   const imageUrl = car.PrimaryImageUrl || car.primaryImageUrl || primaryImageOf(car) || '';
 
-  const handleClick = () => {
-    if (carId) navigate(`/cars/${carId}`);
-  };
-
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      handleClick();
-    }
-  };
-
   const statusClass = {
     SanSang: 'status-available', DangThue: 'status-rented', BaoTri: 'status-maintenance',
   }[status] || 'status-default';
 
   return (
-    <div
-      className="car-card"
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-      tabIndex={0}
-      role="button"
-      aria-label={`Xe ${brand} ${model}`}
-    >
+    <article className="car-card">
       <div className="car-card-image-wrapper">
         {imageUrl && !imgError ? (
           <img src={imageUrl} alt={`${brand} ${model}`} className="car-card-image" onError={() => setImgError(true)} loading="lazy" />
         ) : (
-          <div className="car-card-placeholder" aria-label="Không có hình ảnh">
-            <FiImage className="placeholder-icon" size={36} aria-hidden="true" />
+          <div className="car-card-placeholder">
+            <VehicleIllustration type={carType} variant={carId} />
+            <small>Minh họa</small>
           </div>
         )}
         {carId && <FavoriteButton carId={carId} className="fav-btn-floating" />}
@@ -69,7 +52,7 @@ const CarCard = ({ car: carProp, reasons, ...rest }) => {
 
       <div className="car-card-body">
         <div className="car-card-header">
-          <h3 className="car-card-title">{brand} {model}</h3>
+          <h3 className="car-card-title"><Link to={`/cars/${carId}${dateQuery}`}>{brand} {model}</Link></h3>
           {carType && <span className="badge car-type-badge">{carTypeLabel(carType)}</span>}
         </div>
 
@@ -101,7 +84,7 @@ const CarCard = ({ car: carProp, reasons, ...rest }) => {
           </div>
         </div>
       </div>
-    </div>
+    </article>
   );
 };
 

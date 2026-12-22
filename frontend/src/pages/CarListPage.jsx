@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
+import dayjs from 'dayjs';
 import { useSearchParams } from 'react-router-dom';
 import { FiFilter, FiX } from 'react-icons/fi';
 import axiosClient from '../api/axiosClient';
@@ -35,22 +36,33 @@ const SORT_OPTIONS = [
  */
 const CarListPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [filters, setFilters] = useState(() =>
-    Object.fromEntries(URL_KEYS.map((k) => [k, searchParams.get(k) || ''])));
-  const [page, setPage] = useState(Number(searchParams.get('page')) || 1);
+  const filters = Object.fromEntries(URL_KEYS.map(k => [k, searchParams.get(k) || '']));
+  const page = Math.max(1, parseInt(searchParams.get('page'), 10) || 1);
   const [cars, setCars] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [brands, setBrands] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [showMore, setShowMore] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [showMore, setShowMore] = useState(Boolean(filters.minPrice || filters.maxPrice || filters.status || filters.availableFrom || filters.availableTo));
   const pageSize = 12;
+  const today = dayjs().format('YYYY-MM-DD');
+  const dateInPast = [filters.availableFrom, filters.availableTo].some(date => date && date < today);
+  const invalidDates = dateInPast || (filters.availableFrom && filters.availableTo && filters.availableFrom >= filters.availableTo);
+  const badPrice = [filters.minPrice, filters.maxPrice].some(price => !Number.isFinite(Number(price)) || Number(price) < 0);
+  const invalidPrice = badPrice || (filters.minPrice && filters.maxPrice && Number(filters.minPrice) > Number(filters.maxPrice));
+  const incompleteDates = Boolean(filters.availableFrom) !== Boolean(filters.availableTo);
+  const dateQuery = filters.availableFrom && filters.availableTo
+    ? `?${new URLSearchParams({ start: filters.availableFrom, end: filters.availableTo })}` : '';
 
   useEffect(() => {
     axiosClient.get('/cars/brands').then((r) => setBrands(r.data || [])).catch(() => setBrands([]));
   }, []);
 
-  const fetchCars = useCallback(async () => {
+  useEffect(() => {
+    if (invalidDates || invalidPrice) return;
+    const controller = new AbortController();
+    const fetchCars = async () => {
     try {
       setLoading(true);
       setError(null);
@@ -72,35 +84,31 @@ const CarListPage = () => {
         params.AvailableTo = filters.availableTo;
       }
 
-      const { data } = await axiosClient.get('/cars', { params });
+      const { data } = await axiosClient.get('/cars', { params, signal: controller.signal });
       const items = Array.isArray(data) ? data : data?.items || [];
       setCars(items);
       setTotalCount(Array.isArray(data) ? items.length : data?.total ?? data?.totalCount ?? items.length);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setError(err.response?.data?.message || 'Không thể tải danh sách xe. Vui lòng thử lại sau.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [page, filters]);
-
-  useEffect(() => { fetchCars(); }, [fetchCars]);
-
-  // Đồng bộ bộ lọc lên URL
-  useEffect(() => {
-    const next = new URLSearchParams();
-    URL_KEYS.forEach((k) => { if (filters[k]) next.set(k, filters[k]); });
-    if (page > 1) next.set('page', String(page));
-    setSearchParams(next, { replace: true });
-  }, [filters, page, setSearchParams]);
+    };
+    fetchCars();
+    return () => controller.abort();
+  }, [searchParams, retry]);
 
   const set = (field, value) => {
-    setFilters((prev) => ({ ...prev, [field]: value }));
-    setPage(1);
+    const next = new URLSearchParams(searchParams);
+    next.delete('page');
+    if (value) next.set(field, value);
+    else next.delete(field);
+    setSearchParams(next, { replace: true });
   };
 
-  const reset = () => { setFilters(EMPTY); setPage(1); };
+  const reset = () => setSearchParams({}, { replace: true });
   const activeCount = URL_KEYS.filter((k) => k !== 'sort' && filters[k]).length;
-  const today = new Date().toISOString().split('T')[0];
 
   return (
     <div className="page-container car-list-page">
@@ -199,23 +207,28 @@ const CarListPage = () => {
 
         {activeCount > 0 && (
           <div className="filter-summary">
-            <span>{activeCount} bộ lọc đang áp dụng · {totalCount} xe phù hợp</span>
+            <span role="status">{activeCount} tiêu chí đã chọn{!invalidDates && !invalidPrice && !loading && !error && !incompleteDates ? ` · ${totalCount} xe phù hợp` : ''}</span>
             <button type="button" className="link-btn" onClick={reset}><FiX aria-hidden="true" /> Xóa bộ lọc</button>
           </div>
         )}
       </div>
 
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
-
-      {loading ? (
+      {incompleteDates && <p className="alert alert-info" role="status">Chọn đủ ngày nhận và ngày trả để lọc xe còn trống.</p>}
+      {invalidDates || invalidPrice ? (
+        <p role="alert" className="alert alert-error">{dateInPast ? 'Ngày thuê không được ở quá khứ.'
+          : invalidDates ? 'Ngày trả phải sau ngày nhận xe.'
+          : badPrice ? 'Giá thuê phải là số không âm.' : 'Giá tối đa phải lớn hơn hoặc bằng giá tối thiểu.'}</p>
+      ) : error ? (
+        <div className="alert alert-error" role="alert">{error} <button className="link-btn" onClick={() => setRetry(n => n + 1)}>Thử lại</button></div>
+      ) : loading ? (
         <div className="list-loading"><div className="loading-spinner" /><p className="text-muted">Đang tải danh sách xe...</p></div>
       ) : cars.length > 0 ? (
         <>
           <div className="car-grid">
-            {cars.map((car) => <CarCard key={car.Id ?? car.id} car={car} />)}
+            {cars.map((car) => <CarCard key={car.Id ?? car.id} car={car} dateQuery={dateQuery} />)}
           </div>
           <Pagination currentPage={page} totalCount={totalCount} pageSize={pageSize}
-            onPageChange={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+            onPageChange={(p) => { set('page', p > 1 ? p : ''); window.scrollTo({ top: 0, behavior: 'instant' }); }} />
         </>
       ) : (
         <div className="empty-state">

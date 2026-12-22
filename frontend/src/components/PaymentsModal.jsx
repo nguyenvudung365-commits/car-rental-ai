@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axiosClient from '../api/axiosClient';
 import { formatCurrency } from '../utils/formatCurrency';
+import Modal from './Modal';
 
 const METHODS = [
   { value: 'TienMat', label: 'Tiền mặt' },
@@ -36,10 +37,12 @@ const PaymentsModal = ({ booking, canMarkPaid = false, onClose }) => {
   const [redirecting, setRedirecting] = useState(false);
 
   const load = useCallback(async () => {
+    setError('');
     try {
       const res = await axiosClient.get(`/bookings/${booking.Id}/payments`);
       setData(res.data);
     } catch (err) {
+      setData(null);
       setError(err.response?.data?.message || 'Không tải được lịch sử thanh toán.');
     }
   }, [booking.Id]);
@@ -97,21 +100,10 @@ const PaymentsModal = ({ booking, canMarkPaid = false, onClose }) => {
   const cell = { padding: '8px 10px', borderBottom: '1px solid #f3f4f6', fontSize: '0.85rem' };
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}
-      onClick={onClose}
-    >
-      <div
-        style={{ background: '#fff', borderRadius: 12, padding: 24, width: 'min(680px, 94vw)', maxHeight: '88vh', overflowY: 'auto' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 style={{ margin: '0 0 12px', fontSize: '1.2rem' }}>Thanh toán đơn #{booking.Id}</h2>
-
-        {error && (
-          <div style={{ background: '#fef2f2', color: '#b91c1c', padding: '8px 12px', borderRadius: 6, marginBottom: 12, fontSize: '0.875rem' }}>
-            {error}
-          </div>
-        )}
+    <Modal title={`Thanh toán đơn #${booking.Id}`} className="payment-modal" onClose={onClose} busy={busy || redirecting}>
+        <p className="sub">{booking.CarName} · {booking.LicensePlate}</p>
+        {!data && !error && <p role="status">Đang tải lịch sử thanh toán…</p>}
+        {!data && error && <button className="btn btn-secondary" onClick={load}>Thử lại</button>}
 
         {data && (
           <>
@@ -128,7 +120,7 @@ const PaymentsModal = ({ booking, canMarkPaid = false, onClose }) => {
               <thead>
                 <tr style={{ textAlign: 'left', color: '#6b7280', fontSize: '0.8rem' }}>
                   <th style={cell}>Số tiền</th><th style={cell}>Hình thức</th><th style={cell}>Trạng thái</th><th style={cell}>Mã GD</th>
-                  {canMarkPaid && <th style={cell}></th>}
+                  {canMarkPaid && <th style={cell}>Ghi nhận</th>}
                 </tr>
               </thead>
               <tbody>
@@ -137,9 +129,9 @@ const PaymentsModal = ({ booking, canMarkPaid = false, onClose }) => {
                 )}
                 {data.Items.map((p) => (
                   <tr key={p.Id}>
-                    <td style={cell}>{formatCurrency(p.Amount)}</td>
-                    <td style={cell}>{METHODS.find((m) => m.value === p.Method)?.label || p.Method}</td>
-                    <td style={cell}>{STATUS_LABEL[p.Status] || p.Status}</td>
+                    <td style={cell} data-label="Số tiền">{formatCurrency(p.Amount)}</td>
+                    <td style={cell} data-label="Hình thức">{METHODS.find((m) => m.value === p.Method)?.label || p.Method}</td>
+                    <td style={cell} data-label="Trạng thái">{STATUS_LABEL[p.Status] || p.Status}</td>
                     <td style={cell}>{p.TransactionCode || '-'}</td>
                     {canMarkPaid && (
                       <td style={cell}>
@@ -166,9 +158,9 @@ const PaymentsModal = ({ booking, canMarkPaid = false, onClose }) => {
             )}
 
             {canMarkPaid && data.AmountDue > 0 && (
-              <form onSubmit={submit} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <form onSubmit={submit} className="payment-form">
                 <label style={{ fontSize: '0.8rem' }}>Số tiền<br />
-                  <input type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={String(data.AmountDue)} />
+                  <input type="number" min="1" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={String(data.AmountDue)} />
                 </label>
                 <label style={{ fontSize: '0.8rem' }}>Hình thức<br />
                   <select value={method} onChange={(e) => setMethod(e.target.value)}>
@@ -178,17 +170,17 @@ const PaymentsModal = ({ booking, canMarkPaid = false, onClose }) => {
                 <label style={{ fontSize: '0.8rem' }}>Mã giao dịch<br />
                   <input type="text" maxLength={100} value={code} onChange={(e) => setCode(e.target.value)} />
                 </label>
-                <button type="submit" disabled={busy}>Tạo khoản thanh toán</button>
+                <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Đang xử lý…' : 'Tạo khoản thanh toán'}</button>
               </form>
             )}
           </>
         )}
 
-        <div style={{ textAlign: 'right', marginTop: 16 }}>
-          <button type="button" onClick={onClose}>Đóng</button>
+        {error && <div role="alert" className="alert alert-error">{error}</div>}
+        <div className="cx-modal-actions">
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy || redirecting}>Đóng</button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

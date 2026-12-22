@@ -28,7 +28,16 @@ const StarRating = ({ value = 0, onChange, size = 16, label }) => {
       onMouseLeave={() => setHover(0)}>
       {[1, 2, 3, 4, 5].map((i) => (
         <button key={i} type="button" role="radio" aria-checked={value === i} aria-label={`${i} sao`}
-          onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(0)}
+          tabIndex={i === (value || 1) ? 0 : -1}
+          onMouseEnter={() => setHover(i)} onBlur={() => setHover(0)}
+          onKeyDown={e => {
+            const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            const next = (i - 1 + step + 5) % 5;
+            e.currentTarget.parentElement.children[next].focus();
+            onChange(next + 1);
+          }}
           onClick={() => onChange(i)}>
           {icon(i)}
         </button>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import axiosClient from '../api/axiosClient';
 import { formatCurrency } from '../utils/formatCurrency';
+import Modal from './Modal';
 
 /**
  * Hủy đơn: xem trước số tiền hoàn theo chính sách (GET /bookings/:id/cancel-preview) rồi xác nhận.
@@ -34,10 +35,9 @@ const CancelBookingModal = ({ booking, onClose, onDone }) => {
   };
 
   return (
-    <div className="cx-modal-overlay" onClick={onClose}>
-      <div className="cx-modal" role="dialog" aria-modal="true" aria-labelledby="cancel-title" onClick={(e) => e.stopPropagation()}>
-        <h2 id="cancel-title">Hủy đơn #{booking.Id}</h2>
+    <Modal title={`Hủy đơn #${booking.Id}`} onClose={onClose} busy={busy}>
         <p className="sub">{booking.CarName}</p>
+        {!preview && !error && <p role="status">Đang tải chính sách hủy đơn…</p>}
 
         {error && <div className="alert alert-error" role="alert">{error}</div>}
 
@@ -58,7 +58,7 @@ const CancelBookingModal = ({ booking, onClose, onDone }) => {
           </div>
         )}
 
-        {preview && !preview.CanCancel ? (
+        {!preview?.CanCancel ? (
           <div className="cx-modal-actions"><button type="button" className="btn btn-secondary" onClick={onClose}>Đóng</button></div>
         ) : (
           <form onSubmit={submit}>
@@ -71,8 +71,7 @@ const CancelBookingModal = ({ booking, onClose, onDone }) => {
             </div>
           </form>
         )}
-      </div>
-    </div>
+    </Modal>
   );
 };
 

@@ -2,9 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   FiSearch, FiShield, FiTrendingDown, FiCalendar, FiCheckCircle, FiMessageCircle,
-  FiMapPin, FiClock, FiArrowRight,
+  FiMapPin, FiClock, FiArrowRight, FiTag,
 } from 'react-icons/fi';
+import { LuCarFront } from 'react-icons/lu';
+import VehicleIllustration from '../components/VehicleIllustration';
 import axiosClient from '../api/axiosClient';
+import { listMyBookings } from '../api/listAll';
+import { formatLocalDateTime } from '../utils/utcTime';
 import useAuth from '../auth/AuthContext';
 import CarCard from '../components/CarCard';
 import { formatCurrency } from '../utils/formatCurrency';
@@ -45,25 +49,29 @@ const HomePage = () => {
   const [maxPrice, setMaxPrice] = useState('');
   const [cars, setCars] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [bookings, setBookings] = useState([]);
+  const [bookings, setBookings] = useState(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     axiosClient.get('/cars', { params: FEATURED_PARAMS })
       .then((res) => setCars(res.data?.items || (Array.isArray(res.data) ? res.data : [])))
-      .catch(() => setCars([]))
+      .catch(() => setCars(null))
       .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
+    setBookings(null);
     if (!isAuthenticated) return;
-    axiosClient.get('/bookings')
-      .then((res) => setBookings(res.data?.items || (Array.isArray(res.data) ? res.data : [])))
-      .catch(() => setBookings([]));
-  }, [isAuthenticated]);
+    const controller = new AbortController();
+    listMyBookings(role, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setBookings(data); })
+      .catch(() => { if (!controller.signal.aborted) setBookings(false); });
+    return () => controller.abort();
+  }, [isAuthenticated, role, attempt]);
 
-  const active = bookings.filter((b) => ACTIVE_STATUS[b.Status]);
+  const active = (bookings || []).filter((b) => ACTIVE_STATUS[b.Status]);
   const next = [...active].sort((a, b) => new Date(a.StartDate) - new Date(b.StartDate))[0];
-  const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('vi-VN') : '-');
+  const fmtDate = d => next.Mode === 2 ? formatLocalDateTime(d) : new Date(d).toLocaleDateString('vi-VN');
 
   const onSearch = (e) => {
     e.preventDefault();
@@ -81,24 +89,24 @@ const HomePage = () => {
           <h1>
             {isAuthenticated
               ? `Xin chào, ${auth.user?.fullName || 'bạn'}`
-              : 'Thuê xe tự lái dễ dàng, giá rõ ràng'}
+              : <>Chọn xe ưng ý.<br />Tự do <em>lên đường.</em></>}
           </h1>
           <p className="hero-sub">
             {isAuthenticated
-              ? `Bạn đang đăng nhập với vai trò ${roleLabel(role)}. Chọn xe cho chuyến đi tiếp theo.`
-              : 'Chọn xe, xem lịch trống và nhận báo giá ngay. Không cần gọi điện, không phí ẩn.'}
+                ? `${roleLabel(role)} · Chọn xe cho chuyến đi tiếp theo.`
+                : 'Xem lịch trống và nhận báo giá theo ngày hoặc theo giờ trước khi đặt xe.'}
           </p>
 
           <form className="search-box" onSubmit={onSearch} aria-label="Tìm xe nhanh">
             <label>
-              <span>Loại xe</span>
+              <span><LuCarFront aria-hidden="true" /> Loại xe</span>
               <select value={type} onChange={(e) => setType(e.target.value)}>
                 <option value="">Tất cả loại xe</option>
                 {CAR_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
             </label>
             <label>
-              <span>Giá tối đa mỗi ngày</span>
+              <span><FiTag aria-hidden="true" /> Giá tối đa mỗi ngày</span>
               <select value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)}>
                 <option value="">Không giới hạn</option>
                 <option value="600000">Đến 600.000 ₫</option>
@@ -123,8 +131,10 @@ const HomePage = () => {
       {isAuthenticated && (
         <section className="home-wrap dash">
           <div className="dash-card">
-            <h2>Chuyến sắp tới</h2>
-            {next ? (
+            <h2>{next?.Status === 'DangThue' ? 'Chuyến đang thuê' : 'Chuyến sắp tới'}</h2>
+            {bookings === null ? <p role="status">Đang tải lịch thuê…</p>
+              : bookings === false ? <p role="alert">Không tải được lịch thuê. <button className="link-btn" onClick={() => setAttempt(n => n + 1)}>Thử lại</button></p>
+              : next ? (
               <>
                 <p className="dash-car">{next.CarName}</p>
                 <p className="dash-meta"><FiClock aria-hidden="true" /> {fmtDate(next.StartDate)} → {fmtDate(next.EndDate)}</p>
@@ -140,9 +150,9 @@ const HomePage = () => {
           </div>
           <div className="dash-card">
             <h2>Tổng quan</h2>
-            <p className="dash-stat">{active.length}</p>
+            <p className="dash-stat">{bookings ? active.length : '—'}</p>
             <p className="dash-meta">đơn đang hoạt động</p>
-            <p className="dash-stat">{bookings.length}</p>
+            <p className="dash-stat">{bookings ? bookings.length : '—'}</p>
             <p className="dash-meta">đơn đã tạo</p>
           </div>
           <div className="dash-card">
@@ -162,6 +172,8 @@ const HomePage = () => {
         </div>
         {loading ? (
           <div className="loading-spinner" />
+        ) : !cars ? (
+          <p role="alert">Không tải được xe nổi bật. <Link to="/cars">Xem danh sách xe</Link></p>
         ) : cars.length ? (
           <div className="car-grid">
             {cars.map((c) => <CarCard key={c.CarId ?? c.carId ?? c.Id ?? c.id} car={c} />)}
@@ -174,8 +186,9 @@ const HomePage = () => {
       <section className="home-wrap section">
         <div className="section-head"><h2>Chọn theo loại xe</h2></div>
         <div className="type-grid">
-          {CAR_TYPES.map((t) => (
+          {CAR_TYPES.map((t, index) => (
             <Link key={t.value} to={`/cars?type=${t.value}`} className="type-card">
+              <VehicleIllustration type={t.value} variant={index} />
               <strong>{t.label}</strong>
               <span>{t.note}</span>
             </Link>

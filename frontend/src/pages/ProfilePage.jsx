@@ -23,23 +23,27 @@ const ProfilePage = () => {
   const [error, setError] = useState(null);
   const [pw, setPw] = useState({ current: '', next: '' });
   const [uploadType, setUploadType] = useState(null);
+  const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
 
   const load = useCallback(async () => {
+    setError(null);
     try {
       const [p, l, d] = await Promise.all([
         axiosClient.get('/auth/me'), axiosClient.get('/me/loyalty'), axiosClient.get('/me/documents'),
       ]);
       setProfile(p.data); setLoyalty(l.data); setDocs(d.data);
-      refreshProfile?.();
+      refreshProfile(p.data);
     } catch (err) { setError(apiMessage(err, 'Không tải được hồ sơ.')); }
   }, [refreshProfile]);
 
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [load]);
 
   const run = async (fn, ok) => {
-    try { setError(null); setMsg(null); await fn(); setMsg(ok); await load(); }
+    if (busy) return;
+    try { setBusy(true); setError(null); setMsg(null); await fn(); setMsg(ok); await load(); }
     catch (err) { setError(apiMessage(err, 'Thao tác thất bại.')); }
+    finally { setBusy(false); }
   };
 
   const saveInfo = (e) => {
@@ -70,27 +74,29 @@ const ProfilePage = () => {
     if (fileRef.current) fileRef.current.value = '';
   };
 
-  if (!profile) return <div style={{ padding: 24 }}>{error || 'Đang tải...'}</div>;
+  if (!profile) return <div className="page-container">{error
+    ? <div className="alert alert-error" role="alert">{error} <button className="link-btn" onClick={load}>Thử lại</button></div>
+    : <p role="status">Đang tải hồ sơ…</p>}</div>;
   const set = (k) => (e) => setProfile((p) => ({ ...p, [k]: e.target.value }));
   const tabBtn = (k, t) => (
-    <button type="button" className={`btn ${tab === k ? 'btn-primary' : ''}`} onClick={() => setTab(k)}>{t}</button>
+    <button type="button" disabled={busy} aria-pressed={tab === k} className={`btn ${tab === k ? 'btn-primary' : ''}`} onClick={() => { setTab(k); setError(null); setMsg(null); }}>{t}</button>
   );
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto', padding: '24px 16px' }}>
-      <div style={{ ...card, display: 'flex', gap: 16, alignItems: 'center', marginBottom: 16 }}>
+      <div className="profile-summary">
         {profile.AvatarKey
           ? <img src={imageUrl({ FilePath: profile.AvatarKey })} alt="Ảnh đại diện" style={{ width: 72, height: 72, borderRadius: '50%', objectFit: 'cover' }} />
-          : <div style={{ width: 72, height: 72, borderRadius: '50%', background: '#e5e7eb' }} />}
+          : <div className="initial" aria-hidden="true">{profile.FullName?.trim().split(/\s+/).at(-1)[0]}</div>}
         <div style={{ flex: 1 }}>
           <h1 style={{ margin: 0, fontSize: '1.4rem' }}>{profile.FullName} <TierBadge tier={profile.Tier} /></h1>
-          <div style={{ color: '#6b7280' }}>{profile.Email} · {profile.PhoneNumber}</div>
+          <div>{profile.Email} · {profile.PhoneNumber}</div>
           <div style={{ fontSize: '0.9rem' }}>Giấy tờ: <strong>{DOC_STATUS[profile.DocumentsStatus]}</strong></div>
         </div>
-        <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+        <button type="button" disabled={busy} className="btn btn-secondary btn-sm" onClick={() => fileRef.current.click()}>
           Đổi ảnh
-          <input ref={fileRef} type="file" accept="image/*" onChange={onAvatar} style={{ display: 'none' }} />
-        </label>
+        </button>
+        <input ref={fileRef} type="file" accept="image/*" onChange={onAvatar} hidden />
       </div>
 
       {loyalty && (
@@ -110,27 +116,27 @@ const ProfilePage = () => {
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+      <div className="profile-tabs">
         {tabBtn('info', 'Thông tin')}{tabBtn('pw', 'Đổi mật khẩu')}{tabBtn('docs', 'Giấy tờ')}
       </div>
-      {msg && <div style={{ marginBottom: 12, padding: 12, borderRadius: 8, background: '#ecfdf5', color: '#065f46' }}>{msg}</div>}
+      {msg && <div role="status" className="alert alert-success">{msg}</div>}
       {error && <div role="alert" style={{ marginBottom: 12, padding: 12, borderRadius: 8, background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
 
       <div style={card}>
         {tab === 'info' && (
-          <form onSubmit={saveInfo} style={{ display: 'grid', gap: 8, maxWidth: 420 }}>
-            <input style={input} value={profile.FullName || ''} onChange={set('FullName')} placeholder="Họ tên" required />
-            <input style={input} value={profile.IdentityNumber || ''} onChange={set('IdentityNumber')} placeholder="Số CCCD" />
-            <input style={input} value={profile.Address || ''} onChange={set('Address')} placeholder="Địa chỉ" />
+          <form onSubmit={saveInfo} className="profile-form">
+            <label>Họ tên<input style={input} value={profile.FullName || ''} onChange={set('FullName')} autoComplete="name" required /></label>
+            <label>Số CCCD<input style={input} value={profile.IdentityNumber || ''} onChange={set('IdentityNumber')} /></label>
+            <label className="profile-address">Địa chỉ<input style={input} value={profile.Address || ''} onChange={set('Address')} autoComplete="street-address" /></label>
             <small style={{ color: '#6b7280' }}>Đổi số CCCD sẽ cần xác minh lại giấy tờ.</small>
-            <button type="submit" className="btn btn-primary">Lưu</button>
+            <button type="submit" disabled={busy} className="btn btn-primary">{busy ? 'Đang lưu…' : 'Lưu'}</button>
           </form>
         )}
         {tab === 'pw' && (
-          <form onSubmit={changePw} style={{ display: 'grid', gap: 8, maxWidth: 420 }}>
-            <input style={input} type="password" placeholder="Mật khẩu hiện tại" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required />
-            <input style={input} type="password" placeholder="Mật khẩu mới (tối thiểu 8 ký tự)" minLength={8} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required />
-            <button type="submit" className="btn btn-primary">Đổi mật khẩu</button>
+          <form onSubmit={changePw} className="profile-form">
+            <label>Mật khẩu hiện tại<input style={input} type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required /></label>
+            <label>Mật khẩu mới (tối thiểu 8 ký tự)<input style={input} type="password" autoComplete="new-password" minLength={8} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required /></label>
+            <button type="submit" disabled={busy} className="btn btn-primary">Đổi mật khẩu</button>
           </form>
         )}
         {tab === 'docs' && (
@@ -140,7 +146,7 @@ const ProfilePage = () => {
                 <strong>{DOC_TYPES[d.Type]}</strong> {d.Number}{' '}
                 <span style={{ color: STATUS_COLOR[d.Status] }}>{STATUS_TEXT[d.Status]}</span>
                 {d.Status === 3 && d.RejectReason && <div style={{ color: '#b91c1c' }}>Lý do: {d.RejectReason}</div>}
-                <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                <div className="doc-images">
                   <SecureImage docId={d.Id} style={{ maxHeight: 120 }} />
                   {d.HasBack && <SecureImage docId={d.Id} side="back" style={{ maxHeight: 120 }} />}
                 </div>
@@ -148,7 +154,7 @@ const ProfilePage = () => {
             ))}
             {docs.length === 0 && <p>Chưa nộp giấy tờ nào. Cần CCCD và bằng lái đã xác minh để nhận xe.</p>}
             {uploadType
-              ? <DocumentUploadForm type={uploadType} onDone={() => { setUploadType(null); setMsg('Đã nộp, chờ duyệt.'); load(); }} />
+              ? <DocumentUploadForm type={uploadType} onCancel={() => setUploadType(null)} onDone={() => { setUploadType(null); setMsg('Đã nộp, chờ duyệt.'); load(); }} />
               : (
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button type="button" className="btn" onClick={() => setUploadType(1)}>Nộp / nộp lại CCCD</button>

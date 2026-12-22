@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import axiosClient from '../../api/axiosClient';
-import { card, input, th, td, apiMessage, fmtDate } from '../../utils/adminUi';
+import React, { useState } from 'react';
+import useAdminList from './useAdminList';
+import { card, input, th, td, fmtDate } from '../../utils/adminUi';
 
 const ENTITIES = ['Car', 'Booking', 'Payment', 'ReturnRecord', 'Customer', 'BlacklistEntry'];
 
@@ -10,56 +10,32 @@ const prettyJson = (s) => {
 
 /** Nhật ký thay đổi dữ liệu (chỉ Admin). */
 const AdminAuditLogsPage = () => {
-  const [items, setItems] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
   const [entityType, setEntityType] = useState('');
   const [entityId, setEntityId] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [open, setOpen] = useState(null);
-  const [error, setError] = useState(null);
-  const pageSize = 20;
-
-  const load = useCallback(async () => {
-    try {
-      setError(null);
-      const r = await axiosClient.get('/admin/audit-logs', {
-        params: {
-          page, pageSize,
-          entityType: entityType || undefined,
-          entityId: entityId || undefined,
-          from: from || undefined,
-          to: to ? `${to}T23:59:59` : undefined,
-        },
-      });
-      setItems(r.data?.items || []);
-      setTotal(r.data?.total || 0);
-    } catch (err) {
-      setError(apiMessage(err, 'Không thể tải nhật ký.'));
-    }
-  }, [page, entityType, entityId, from, to]);
-
-  useEffect(() => { load(); }, [load]);
+  const { items, totalPages, page, setPage, loading, error, reload } = useAdminList('/admin/audit-logs', {
+    entityType, entityId, from, to: to && `${to}T23:59:59`,
+  }, 'Không thể tải nhật ký.');
 
   const reset = (setter) => (e) => { setter(e.target.value); setPage(1); };
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 16px' }}>
-      <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginTop: 0 }}>Nhật Ký Hoạt Động</h1>
-      {error && <div role="alert" style={{ marginBottom: 12, padding: 12, borderRadius: 8, background: '#fef2f2', color: '#991b1b' }}>{error}</div>}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-        <select style={input} value={entityType} onChange={reset(setEntityType)}>
+      <h1>Nhật ký hoạt động</h1>
+      {error && <div role="alert" className="alert alert-error">{error} <button className="link-btn" onClick={reload}>Thử lại</button></div>}
+      <div className="admin-filters">
+        <label>Đối tượng<select style={input} value={entityType} onChange={reset(setEntityType)}>
           <option value="">Tất cả đối tượng</option>
           {ENTITIES.map((e) => <option key={e} value={e}>{e}</option>)}
-        </select>
-        <input style={input} placeholder="Mã đối tượng" value={entityId} onChange={reset(setEntityId)} />
+        </select></label>
+        <label>Mã đối tượng<input style={input} value={entityId} onChange={reset(setEntityId)} /></label>
         <label>Từ <input style={input} type="date" value={from} onChange={reset(setFrom)} /></label>
         <label>Đến <input style={input} type="date" value={to} onChange={reset(setTo)} /></label>
       </div>
       <div style={{ ...card, overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className="record-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
               <th style={th}>Thời gian</th><th style={th}>Người thực hiện</th><th style={th}>Hành động</th>
@@ -71,12 +47,12 @@ const AdminAuditLogsPage = () => {
               <React.Fragment key={l.Id}>
                 <tr>
                   <td style={td}>{fmtDate(l.CreatedAt)}</td>
-                  <td style={td}>{l.ActorName || (l.ActorId ? `#${l.ActorId}` : 'Hệ thống')}{l.ActorRole ? ` (${l.ActorRole})` : ''}</td>
-                  <td style={td}>{l.Action}</td>
-                  <td style={td}>{l.EntityType} #{l.EntityId}</td>
-                  <td style={td}>{l.IpAddress || '—'}</td>
+                  <td style={td} data-label="Người thực hiện">{l.ActorName || (l.ActorId ? `#${l.ActorId}` : 'Hệ thống')}{l.ActorRole ? ` (${l.ActorRole})` : ''}</td>
+                  <td style={td} data-label="Hành động">{l.Action}</td>
+                  <td style={td} data-label="Đối tượng">{l.EntityType} #{l.EntityId}</td>
+                  <td style={td} data-label="IP">{l.IpAddress || '—'}</td>
                   <td style={td}>
-                    <button type="button" className="btn" onClick={() => setOpen(open === l.Id ? null : l.Id)}>
+                    <button type="button" aria-expanded={open === l.Id} className="btn" onClick={() => setOpen(open === l.Id ? null : l.Id)}>
                       {open === l.Id ? 'Ẩn' : 'Chi tiết'}
                     </button>
                   </td>
@@ -90,7 +66,7 @@ const AdminAuditLogsPage = () => {
                 )}
               </React.Fragment>
             ))}
-            {items.length === 0 && <tr><td style={td} colSpan={6}>Chưa có bản ghi.</td></tr>}
+            {!error && items.length === 0 && <tr><td style={td} colSpan={6} role="status">{loading ? 'Đang tải nhật ký…' : 'Chưa có bản ghi.'}</td></tr>}
           </tbody>
         </table>
         {totalPages > 1 && (

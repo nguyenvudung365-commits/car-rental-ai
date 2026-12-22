@@ -1,7 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
+import dayjs from 'dayjs';
+import Modal from '../components/Modal';
 import PriceBreakdown from '../components/PriceBreakdown';
-import { formatLocalDateTime } from '../utils/utcTime';
+import { formatLocalDateTime, parseUtc } from '../utils/utcTime';
 import axiosClient from '../api/axiosClient';
+import { listMyBookings } from '../api/listAll';
+import useAuth from '../auth/AuthContext';
 import { formatCurrency } from '../utils/formatCurrency';
 import PaymentsModal from '../components/PaymentsModal';
 import ExtendBookingModal from '../components/ExtendBookingModal';
@@ -33,45 +38,49 @@ const formatDate = (dateStr) => {
 };
 
 export default function MyBookingsPage() {
+  const { user } = useAuth();
   const [bookings, setBookings] = useState([]);
-  const [reviews, setReviews] = useState({});
+  const [reviews, setReviews] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [paymentBooking, setPaymentBooking] = useState(null);
   const [extendBooking, setExtendBooking] = useState(null);
   const [cancelBooking, setCancelBooking] = useState(null);
   const [reviewBooking, setReviewBooking] = useState(null);
-  const [detailId, setDetailId] = useState(null);
+  const [detail, setDetail] = useState(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
-  const fetchBookings = useCallback(() => {
+  const fetchBookings = useCallback(async () => {
+    setError('');
     setLoading(true);
-    axiosClient.get('/bookings', { params: { PageSize: 200 } })
-      .then((res) => setBookings(res.data?.items || res.data || []))
-      .catch(() => setError('Không thể tải lịch sử thuê xe'))
-      .finally(() => setLoading(false));
     axiosClient.get('/reviews/mine')
       .then((res) => setReviews(Object.fromEntries((res.data || []).map((r) => [r.BookingId, r]))))
-      .catch(() => setReviews({}));
-  }, []);
+      .catch(() => setReviews(false));
+    try {
+      setBookings(await listMyBookings(user.role));
+    } catch {
+      setError('Không thể tải lịch sử thuê xe');
+    } finally {
+      setLoading(false);
+    }
+  }, [user.role]);
 
   useEffect(() => { fetchBookings(); }, [fetchBookings]);
-
-  if (loading) return <div className="page-container"><div className="loading-spinner"></div></div>;
 
   const fmtRange = (b) => (b.Mode === 2
     ? `${formatLocalDateTime(b.StartDate)} → ${formatLocalDateTime(b.EndDate)}`
     : `${formatDate(b.StartDate)} → ${formatDate(b.EndDate)}`);
 
-  const shown = bookings.filter((b) => (!statusFilter || b.Status === statusFilter)
-    && (!fromDate || String(b.StartDate).slice(0, 10) >= fromDate)
-    && (!toDate || String(b.StartDate).slice(0, 10) <= toDate));
-  const detail = bookings.find((b) => b.Id === detailId);
+  const shown = bookings.filter((b) => {
+    const date = b.Mode === 2 ? dayjs(parseUtc(b.StartDate)).format('YYYY-MM-DD') : b.StartDate.slice(0, 10);
+    return (!statusFilter || b.Status === statusFilter) && (!fromDate || date >= fromDate) && (!toDate || date <= toDate);
+  });
+  const duration = b => b.Mode === 2 ? 'Theo giờ' : `${b.RentalDays} ngày`;
 
   const reviewCell = (b) => {
-    if (b.Status !== 'DaTraXe') return null;
+    if (b.Status !== 'DaTraXe' || !reviews) return null;
     const r = reviews[b.Id];
     return r
       ? <span title={r.Comment || ''}><StarRating value={r.Rating} size={13} label={`Bạn đã đánh giá ${r.Rating} sao`} /></span>
@@ -90,7 +99,7 @@ export default function MyBookingsPage() {
       {canExtend(b) && <button onClick={() => setExtendBooking(b)} className="btn btn-sm btn-secondary">Gia hạn</button>}
       {canRebook(b) && <RebookButton booking={b} />}
       {b.Status !== 'ChoXacNhan' && b.Status !== 'DaHuy' && (
-        <button onClick={() => setDetailId(detailId === b.Id ? null : b.Id)} className="btn btn-sm btn-secondary">Bàn giao / cọc</button>
+        <button type="button" aria-haspopup="dialog" onClick={() => setDetail(b)} className="btn btn-sm btn-secondary">Bàn giao / cọc</button>
       )}
     </div>
   );
@@ -98,30 +107,33 @@ export default function MyBookingsPage() {
   return (
     <div className="page-container">
       <h1 className="page-title">Lịch sử thuê xe</h1>
+      {reviews === false && <p className="alert alert-error" role="alert">Không tải được đánh giá. <button className="link-btn" onClick={fetchBookings}>Thử lại</button></p>}
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Lọc theo trạng thái">
+      <div className="history-filters">
+        <label>Trạng thái
+        <select className="form-input" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Lọc theo trạng thái">
           <option value="">Tất cả trạng thái</option>
           {Object.entries(STATUS_MAP).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </select>
-        <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} title="Từ ngày nhận xe" aria-label="Từ ngày nhận xe" />
-        <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} title="Đến ngày nhận xe" aria-label="Đến ngày nhận xe" />
+        </label>
+        <label>Nhận xe từ ngày<input className="form-input" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} aria-label="Từ ngày nhận xe" /></label>
+        <label>Đến ngày<input className="form-input" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} aria-label="Đến ngày nhận xe" /></label>
       </div>
 
-      {detail && (
-        <div className="admin-card" style={{ marginBottom: 16 }}>
-          <strong>Đơn #{detail.Id} - {detail.CarName}</strong>
-          <HandoverView bookingId={detail.Id} />
-          <DepositPanel booking={detail} />
-        </div>
-      )}
-
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
-
-      {bookings.length === 0 ? (
+      {error ? (
+        <div className="alert alert-error" role="alert">{error}. <button className="link-btn" onClick={fetchBookings}>Thử lại</button></div>
+      ) : loading && !bookings.length ? (
+        <p role="status">Đang tải lịch sử thuê xe…</p>
+      ) : bookings.length === 0 ? (
         <div className="empty-state">
           <h2>Bạn chưa có đơn thuê nào</h2>
           <p className="text-muted">Chọn một chiếc xe và đặt chuyến đầu tiên của bạn.</p>
+          <Link className="btn btn-primary" to="/cars">Xem danh sách xe</Link>
+        </div>
+      ) : shown.length === 0 ? (
+        <div className="empty-state" role="status">
+          <h2>{toDate && fromDate > toDate ? 'Ngày kết thúc phải từ ngày bắt đầu trở đi' : 'Không có đơn phù hợp với bộ lọc'}</h2>
+          <button className="btn btn-secondary" onClick={() => { setStatusFilter(''); setFromDate(''); setToDate(''); }}>Xóa bộ lọc</button>
         </div>
       ) : (
         <>
@@ -130,7 +142,7 @@ export default function MyBookingsPage() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Xe</th><th>Biển số</th><th>Ngày thuê</th><th>Số ngày</th><th>Tổng giá</th><th>Trạng thái</th><th>Thao tác</th>
+                  <th>Đơn / Xe</th><th>Biển số</th><th>Ngày thuê</th><th>Thời lượng</th><th>Tổng giá</th><th>Trạng thái</th><th>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -138,10 +150,10 @@ export default function MyBookingsPage() {
                   const st = STATUS_MAP[b.Status] || { label: b.Status, className: 'badge' };
                   return (
                     <tr key={b.Id}>
-                      <td>{b.CarName}</td>
+                      <td><strong>#{b.Id}</strong><br />{b.CarName}</td>
                       <td>{b.LicensePlate}</td>
                       <td>{fmtRange(b)}</td>
-                      <td>{b.RentalDays} ngày</td>
+                      <td>{duration(b)}</td>
                       <td>{formatCurrency(b.TotalPrice)}{refundNote(b)}</td>
                       <td><span className={st.className}>{st.label}</span></td>
                       <td>{actions(b)}</td>
@@ -159,11 +171,11 @@ export default function MyBookingsPage() {
               return (
                 <div key={b.Id} className="admin-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <strong>{b.CarName}</strong>
+                    <strong>#{b.Id} · {b.CarName}</strong>
                     <span className={st.className}>{st.label}</span>
                   </div>
                   <p style={{ color: '#6b7280', margin: '4px 0' }}>Biển số: {b.LicensePlate}</p>
-                  <p style={{ margin: '4px 0' }}>{fmtRange(b)} · {b.RentalDays} ngày</p>
+                  <p style={{ margin: '4px 0' }}>{fmtRange(b)} · {duration(b)}</p>
                   {b.Charges?.length > 0 ? (
                     <PriceBreakdown rentalAmount={b.TotalPrice - b.Charges.reduce((t, c) => t + c.Amount, 0)} charges={b.Charges} total={b.TotalPrice} />
                   ) : (
@@ -178,6 +190,18 @@ export default function MyBookingsPage() {
         </>
       )}
 
+      {detail && (
+        <Modal title={`Bàn giao và tiền cọc · Đơn #${detail.Id}`} className="handover-dialog" onClose={() => setDetail(null)}>
+            <p className="sub">{detail.CarName} · {detail.LicensePlate}</p>
+            <HandoverView bookingId={detail.Id} />
+            <section className="refund-box" aria-label="Tiền cọc">
+              <DepositPanel booking={detail} />
+            </section>
+            <div className="cx-modal-actions">
+              <button className="btn btn-secondary" onClick={() => setDetail(null)}>Đóng</button>
+            </div>
+        </Modal>
+      )}
       {extendBooking && <ExtendBookingModal booking={extendBooking} onClose={() => setExtendBooking(null)} onChanged={fetchBookings} />}
       {cancelBooking && <CancelBookingModal booking={cancelBooking} onClose={() => setCancelBooking(null)} onDone={fetchBookings} />}
       {reviewBooking && <ReviewModal booking={reviewBooking} onClose={() => setReviewBooking(null)} onDone={fetchBookings} />}

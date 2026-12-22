@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import axiosClient from '../api/axiosClient';
 import StarRating from './StarRating';
+import Modal from './Modal';
 
 const LABELS = { 1: 'Rất tệ', 2: 'Chưa tốt', 3: 'Bình thường', 4: 'Tốt', 5: 'Tuyệt vời' };
 
@@ -28,15 +29,13 @@ const ReviewModal = ({ booking, onClose, onDone }) => {
   };
 
   return (
-    <div className="cx-modal-overlay" onClick={onClose}>
-      <div className="cx-modal" role="dialog" aria-modal="true" aria-labelledby="review-title" onClick={(e) => e.stopPropagation()}>
-        <h2 id="review-title">Đánh giá chuyến đi</h2>
+    <Modal title="Đánh giá chuyến đi" onClose={onClose} busy={busy}>
         <p className="sub">{booking.CarName} · Đơn #{booking.Id}</p>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         <form onSubmit={submit}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
-            <StarRating value={rating} onChange={setRating} size={30} />
-            <strong>{LABELS[rating] || ''}</strong>
+            <StarRating value={rating} onChange={value => { setRating(value); setError(''); }} size={30} />
+            <strong aria-live="polite">{LABELS[rating] || ''}</strong>
           </div>
           <label htmlFor="review-comment" className="form-label">Nhận xét (không bắt buộc)</label>
           <textarea id="review-comment" rows={4} maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)}
@@ -47,8 +46,7 @@ const ReviewModal = ({ booking, onClose, onDone }) => {
             <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Đang gửi...' : 'Gửi đánh giá'}</button>
           </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

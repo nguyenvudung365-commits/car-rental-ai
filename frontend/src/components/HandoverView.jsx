@@ -1,32 +1,86 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axiosClient from '../api/axiosClient';
+import { apiMessage, card } from '../utils/adminUi';
+import HandoverForm from './HandoverForm';
 import HandoverPhoto from './HandoverPhoto';
+import '../styles/handover.css';
 
-const LABEL = { 1: 'Biên bản giao xe', 2: 'Biên bản nhận xe' }; // API trả enum dạng số
+const LABEL = { 1: 'Biên bản giao xe', 2: 'Biên bản nhận xe' };
 
-/** Xem biên bản bàn giao của một đơn (khách chỉ xem đơn của mình, API đã kiểm tra quyền). */
-const HandoverView = ({ bookingId }) => {
+function Record({ item }) {
+  return (
+    <div className="handover-record">
+      <strong>{LABEL[item.Type] || 'Biên bản bàn giao'}</strong>
+      <p>Số km: {item.Odometer?.toLocaleString('vi-VN') ?? '—'} · Nhiên liệu: {item.FuelLevel == null ? '—' : `${item.FuelLevel}%`}</p>
+      {item.ConditionNote && <p>Ghi chú: {item.ConditionNote}</p>}
+      {item.Photos?.length > 0 && (
+        <div className="handover-actions">
+          {item.Photos.map(photo => <HandoverPhoto key={photo.Id} id={photo.Id} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Chỉ trang nhân viên truyền type. Mỗi đơn chỉ được lập một biên bản cho mỗi loại.
+function Handovers({ bookingId, type, children }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [saved, setSaved] = useState(null);
+  const notice = useRef(null);
+
   useEffect(() => {
-    axiosClient.get(`/bookings/${bookingId}/handovers`)
-      .then((r) => setItems(r.data))
-      .catch(() => setError('Không thể tải biên bản bàn giao.'));
-  }, [bookingId]);
+    const controller = new AbortController();
+    axiosClient.get(`/bookings/${bookingId}/handovers`, { signal: controller.signal })
+      .then(({ data }) => setItems(data || []))
+      .catch(err => {
+        if (!controller.signal.aborted) setError(apiMessage(err, 'Không thể tải biên bản bàn giao.'));
+      });
+    return () => controller.abort();
+  }, [bookingId, attempt]);
 
-  if (error) return <p className="form-error">{error}</p>;
-  if (!items) return <p>Đang tải...</p>;
-  if (items.length === 0) return <p style={{ color: '#6b7280' }}>Chưa có biên bản bàn giao.</p>;
-  return items.map((h) => (
-    <div key={h.Id} style={{ marginBottom: 14 }}>
-      <strong>{LABEL[h.Type] || h.Type}</strong>
-      <p style={{ margin: '4px 0' }}>Số km: {h.Odometer} | Nhiên liệu: {h.FuelLevel}%</p>
-      {h.ConditionNote && <p style={{ margin: '4px 0' }}>Ghi chú: {h.ConditionNote}</p>}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {h.Photos.map((p) => <HandoverPhoto key={p.Id} id={p.Id} />)}
-      </div>
+  useEffect(() => {
+    if (!saved) return;
+    notice.current.focus({ preventScroll: true });
+    notice.current.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [saved]);
+
+  if (error) return (
+    <div className="handover-actions">
+      <p role="alert" className="form-error">{error}</p>
+      <button className="btn btn-secondary" type="button" onClick={() => { setError(''); setAttempt(attempt + 1); }}>Tải lại biên bản</button>
     </div>
-  ));
-};
+  );
+  if (!items) return <p role="status">Đang tải biên bản…</p>;
+  if (!type) return items.length
+    ? items.map(item => <Record key={item.Id} item={item} />)
+    : <p className="text-muted">Chưa có biên bản bàn giao.</p>;
 
-export default HandoverView;
+  const code = type === 'Giao' ? 1 : 2;
+  const record = saved || items.find(item => item.Type === code);
+  const initialKm = items.find(item => item.Type === 1)?.Odometer;
+  return (
+    <>
+      <section style={card} className="handover-step">
+        {record ? (
+          <>
+            <p ref={notice} tabIndex={-1} role="status" className="handover-success">Đã lưu {LABEL[code].toLowerCase()} · Đơn #{bookingId}</p>
+            <Record item={record} />
+          </>
+        ) : (
+          <>
+            <h2>{LABEL[code]}</h2>
+            {code === 2 && initialKm != null && <p className="text-muted">Số km lúc giao: {initialKm.toLocaleString('vi-VN')}</p>}
+            <HandoverForm bookingId={bookingId} type={type} onDone={setSaved} />
+          </>
+        )}
+      </section>
+      {record && children}
+    </>
+  );
+}
+
+export default function HandoverView(props) {
+  return <Handovers key={`${props.bookingId}-${props.type}`} {...props} />;
+}

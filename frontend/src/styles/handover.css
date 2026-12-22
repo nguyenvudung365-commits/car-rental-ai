@@ -1,0 +1,43 @@
+.handover-page {
+  max-width: 900px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.handover-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.handover-page header { justify-content: space-between; }
+.handover-page form, .deposit-panel, .handover-step { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.main-content .handover-page .handover-step > h2 { margin: 0; }
+.handover-page label { display: grid; gap: 6px; font-weight: 700; font-size: .91rem; min-width: 0; }
+.handover-page .form-input { font-weight: 500; }
+.handover-page textarea { resize: vertical; }
+.handover-page input[type=file] { font-weight: 500; width: 100%; }
+.handover-page input::file-selector-button {
+  min-height: 44px;
+  padding: 8px 14px;
+  margin-right: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--brand-900);
+  background: var(--brand-50);
+  font: inherit;
+  cursor: pointer;
+}
+.handover-page .text-muted { font-size: .91rem; }
+.handover-page .btn { justify-self: start; white-space: normal; }
+.handover-page .form-error, .handover-record { overflow-wrap: anywhere; font-size: .93rem; }
+.handover-page .form-error { border-left: 3px solid currentColor; padding: 8px 12px; }
+.handover-success { color: var(--brand-900); font-weight: 750; background: var(--brand-50); padding: 12px 16px; border-radius: 10px; }
+.handover-record { display: grid; gap: 6px; }
+.handover-record + .handover-record { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+.handover-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); gap: 12px 16px; }
+.handover-facts dt { font-size: .83rem; color: var(--muted); }
+.handover-facts dd { font-size: .95rem; font-weight: 750; margin-top: 4px; overflow-wrap: anywhere; }
+.handover-fields, .handover-page .handover-lookup { display: grid; gap: 16px; align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.handover-page .handover-lookup { grid-template-columns: minmax(0, 1fr) auto; }
+@media (max-width: 620px) {
+  .handover-fields, .handover-page .handover-lookup { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .handover-page .btn { width: 100%; }
+  [data-section=admin] .main-content .handover-page :is(input, select, textarea).form-input { font-size: 1rem; min-height: 44px; }
+}
