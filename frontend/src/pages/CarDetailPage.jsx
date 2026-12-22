@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   FiUsers, FiSettings, FiDroplet, FiCalendar, FiTag, FiShield, FiChevronRight, FiAlertTriangle, FiZap, FiClock,
@@ -9,7 +9,9 @@ import ImageGallery from '../components/ImageGallery';
 import CarCard from '../components/CarCard';
 import CarReviews from '../components/CarReviews';
 import FavoriteButton from '../components/FavoriteButton';
+import { useBookingEstimate } from '../components/PriceBreakdown';
 import { formatCurrency } from '../utils/formatCurrency';
+import { overlapsBooking } from '../utils/utcTime';
 import { carTypeLabel, carStatusLabel, normalizeCarStatus, transmissionLabel, fuelLabel } from '../utils/carLabels';
 import useAuth from '../auth/AuthContext';
 import './car-detail.css';
@@ -32,58 +34,71 @@ const CarDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [similar, setSimilar] = useState([]);
+  const [ranges, setRanges] = useState(null);
 
-  const tomorrow = addDays(iso(new Date()), 1);
-  const [start, setStart] = useState(tomorrow);
-  const [end, setEnd] = useState(addDays(tomorrow, 2));
-  const [quote, setQuote] = useState(null);
-  const [quoteError, setQuoteError] = useState('');
-  const [quoting, setQuoting] = useState(false);
+  const today = iso(new Date());
+  const params = new URLSearchParams(location.search);
+  const dateParam = (key, fallback) => {
+    const date = params.get(key);
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && addDays(date, 0) === date ? date : fallback;
+  };
+  const [start, setStart] = useState(() => dateParam('start', addDays(today, 1)));
+  const [end, setEnd] = useState(() => dateParam('end', addDays(start, 2)));
+  const startError = start.length !== 10 || start > '9999-12-30' ? 'Vui lòng chọn ngày nhận xe hợp lệ.'
+    : start < today ? 'Ngày nhận xe không được ở quá khứ.' : '';
+  const endError = end.length !== 10 ? 'Vui lòng chọn ngày trả xe hợp lệ.'
+    : end <= start ? 'Ngày trả xe phải sau ngày nhận xe.' : '';
+  const overlap = overlapsBooking(ranges, start, end);
+  const dateError = startError || endError || (overlap ? 'Xe đã có người đặt trong khoảng thời gian này. Hãy chọn ngày khác.' : '');
+  const loginState = { from: { pathname: location.pathname, search: `?start=${start}&end=${end}` } };
+  const canQuote = isAuthenticated && car?.Id === Number(id) && ranges !== null && !dateError;
+  const request = useMemo(() => canQuote ? { carId: Number(id), startDate: start, endDate: end } : null,
+    [canQuote, id, start, end]);
+  const { estimate: quote, estimating: quoting, estimateError: quoteError, retry } = useBookingEstimate(request);
+
+  useEffect(() => {
+    setRanges(null);
+    if (!isAuthenticated) return;
+    const controller = new AbortController();
+    axiosClient.get(`/bookings/car/${id}/booked-ranges`, { signal: controller.signal })
+      .then(({ data }) => setRanges(data))
+      .catch(() => { if (!controller.signal.aborted) setRanges(false); });
+    return () => controller.abort();
+  }, [id, isAuthenticated]);
 
   useEffect(() => {
     if (!id) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
     setError(null);
-    axiosClient.get(`/cars/${id}`)
+    setSimilar([]);
+    axiosClient.get(`/cars/${id}`, { signal })
       .then((res) => setCar(res.data))
-      .catch((err) => setError(err.response?.status === 404
+      .catch((err) => !signal.aborted && setError(err.response?.status === 404
         ? 'Không tìm thấy thông tin xe yêu cầu.'
         : 'Đã xảy ra lỗi khi tải dữ liệu xe. Vui lòng thử lại sau.'))
-      .finally(() => setLoading(false));
-    axiosClient.get(`/cars/${id}/similar`, { params: { take: 4 } })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    axiosClient.get(`/cars/${id}/similar`, { params: { take: 4 }, signal })
       .then((res) => setSimilar(res.data || []))
-      .catch(() => setSimilar([]));
-    window.scrollTo({ top: 0 });
+      .catch(() => { if (!signal.aborted) setSimilar([]); });
+    return () => controller.abort();
   }, [id]);
 
-  // Báo giá nhanh (API yêu cầu đăng nhập): giá AI theo mùa vụ và nhu cầu thực tế
-  useEffect(() => {
-    if (!isAuthenticated || !car || !start || !end || end <= start) { setQuote(null); return undefined; }
-    const timer = setTimeout(() => {
-      setQuoting(true);
-      setQuoteError('');
-      axiosClient.post('/bookings/estimate', { carId: Number(id), startDate: start, endDate: end })
-        .then((res) => setQuote(res.data))
-        .catch((err) => { setQuote(null); setQuoteError(err.response?.data?.message || 'Không lấy được báo giá.'); })
-        .finally(() => setQuoting(false));
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [isAuthenticated, car, id, start, end]);
-
   const book = () => {
-    if (!isAuthenticated) { navigate('/login', { state: { from: location } }); return; }
+    if (!isAuthenticated) { navigate('/login', { state: loginState }); return; }
     navigate(`/booking/${id}?start=${start}&end=${end}`);
   };
 
-  if (loading) {
-    return <div className="page-container cd-center"><div className="loading-spinner" /><p className="text-muted">Đang tải thông tin xe...</p></div>;
+  if (loading || (!error && car && car.Id !== Number(id))) {
+    return <div className="page-container cd-center" role="status"><div className="loading-spinner" /><p className="text-muted">Đang tải thông tin xe...</p></div>;
   }
 
   if (error || !car) {
     return (
       <div className="page-container cd-center">
         <FiAlertTriangle size={40} aria-hidden="true" className="cd-warn" />
-        <h1 className="cd-error-title">{error || 'Không tìm thấy thông tin xe'}</h1>
+        <h1 className="cd-error-title"><span role="alert">{error || 'Không tìm thấy thông tin xe'}</span></h1>
         <p className="text-muted">Xe có thể đã ngừng cho thuê hoặc đường dẫn không chính xác.</p>
         <Link to="/cars" className="btn btn-primary">Quay lại danh sách xe</Link>
       </div>
@@ -91,7 +106,7 @@ const CarDetailPage = () => {
   }
 
   const status = normalizeCarStatus(car.Status);
-  const bookable = status === 'SanSang' || status === 'DangThue';
+  const bookable = status === 'SanSang';
   const specs = [
     { icon: FiUsers, label: 'Số chỗ', value: car.Seats ? `${car.Seats} chỗ` : '—' },
     { icon: FiSettings, label: 'Hộp số', value: transmissionLabel(car.Transmission) },
@@ -100,7 +115,8 @@ const CarDetailPage = () => {
     { icon: FiTag, label: 'Phân khúc', value: carTypeLabel(car.CarType) },
     { icon: FiShield, label: 'Tiền cọc', value: car.SecurityDeposit > 0 ? formatCurrency(car.SecurityDeposit) : 'Không cần cọc' },
   ];
-  const aiDiff = quote && !quote.IsFallback ? quote.FinalPricePerDay - quote.BasePricePerDay : 0;
+  const aiDiff = quote && !quote.IsFallback && quote.FinalPricePerDay === quote.PredictedPricePerDay
+    ? quote.FinalPricePerDay - quote.BasePricePerDay : 0;
 
   return (
     <div className="car-detail">
@@ -129,7 +145,7 @@ const CarDetailPage = () => {
 
       <div className="cd-wrap cd-grid">
         <div className="cd-main">
-          <div className="cd-card cd-gallery"><ImageGallery images={car.Images || []} /></div>
+          <div className="cd-card cd-gallery"><ImageGallery images={car.Images || []} type={car.CarType} carId={car.Id ?? car.CarId} /></div>
 
           <section className="cd-card" aria-labelledby="h-specs">
             <h2 id="h-specs">Thông số</h2>
@@ -171,34 +187,49 @@ const CarDetailPage = () => {
             <div className="cd-price">
               <strong>{formatCurrency(car.BasePricePerDay)}</strong><span>/ngày</span>
             </div>
-            <p className="cd-price-note">Giá niêm yết. Giá chốt được AI điều chỉnh theo mùa và nhu cầu.</p>
+            <p className="cd-price-note">Giá niêm yết. AI gợi ý giá theo mùa và nhu cầu. Giá cuối cùng được chốt khi đặt xe.</p>
 
             <div className="cd-dates">
               <label>
                 <span>Nhận xe</span>
-                <input type="date" value={start} min={iso(new Date())}
-                  onChange={(e) => { setStart(e.target.value); if (end <= e.target.value) setEnd(addDays(e.target.value, 1)); }} />
+                <input type="date" value={start} min={today} max="9999-12-30" required
+                  aria-invalid={!!startError} aria-describedby={startError ? 'cd-date-error' : undefined}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setStart(next);
+                    if (next.length === 10 && next <= '9999-12-30' && end <= next) setEnd(addDays(next, 1));
+                  }} />
               </label>
               <label>
                 <span>Trả xe</span>
-                <input type="date" value={end} min={addDays(start, 1)} onChange={(e) => setEnd(e.target.value)} />
+                <input type="date" value={end} min={addDays(startError ? today : start, 1)} max="9999-12-31" required
+                  aria-invalid={!startError && !!dateError} aria-describedby={!startError && dateError ? 'cd-date-error' : undefined}
+                  onChange={(e) => setEnd(e.target.value)} />
               </label>
             </div>
 
+            {dateError && <p id="cd-date-error" className="cd-quote-error" role="alert">{dateError}</p>}
             {isAuthenticated ? (
               <div className="cd-quote" aria-live="polite">
+                {ranges === null && <p className="text-muted">Đang kiểm tra lịch thuê…</p>}
+                {ranges === false && <p role="status">Chưa kiểm tra được lịch trống. Lịch sẽ được kiểm tra lại ở bước đặt xe.</p>}
                 {quoting && <p className="text-muted">Đang tính giá...</p>}
-                {!quoting && quoteError && <p className="cd-quote-error">{quoteError}</p>}
-                {!quoting && quote && (
+                {quoteError && (
                   <>
-                    <div className="row"><span>Giá chốt / ngày</span><strong>{formatCurrency(quote.FinalPricePerDay)}</strong></div>
+                    <p className="cd-quote-error">{quoteError.message || 'Không lấy được báo giá.'}</p>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={retry}>Thử lại báo giá</button>
+                  </>
+                )}
+                {quote && (
+                  <>
+                    <div className="row"><span>Giá dự kiến / ngày</span><strong>{formatCurrency(quote.FinalPricePerDay)}</strong></div>
                     {aiDiff !== 0 && (
                       <div className={`cd-ai-chip ${aiDiff > 0 ? 'up' : 'down'}`}>
                         <FiZap aria-hidden="true" /> AI {aiDiff > 0 ? 'tăng' : 'giảm'} {formatCurrency(Math.abs(aiDiff))}/ngày theo mùa và nhu cầu
                       </div>
                     )}
-                    {quote.IsFallback && <div className="cd-ai-chip"><FiClock aria-hidden="true" /> Đang dùng giá niêm yết</div>}
-                    <div className="row"><span>{quote.RentalDays} ngày thuê</span><span>{formatCurrency(quote.RentalAmount || quote.FinalPricePerDay * quote.RentalDays)}</span></div>
+                    {quote.IsFallback && <div className="cd-ai-chip"><FiClock aria-hidden="true" /> AI tạm thời không khả dụng</div>}
+                    <div className="row"><span>{quote.RentalDays} ngày thuê</span><span>{formatCurrency(quote.RentalAmount ?? quote.FinalPricePerDay * quote.RentalDays)}</span></div>
                     {(quote.Charges || []).map((c) => (
                       <div className="row" key={`${c.Kind}-${c.Name}`}><span>{c.Name}</span><span>{formatCurrency(c.Amount)}</span></div>
                     ))}
@@ -207,13 +238,13 @@ const CarDetailPage = () => {
                 )}
               </div>
             ) : (
-              <p className="cd-login-hint"><Link to="/login" state={{ from: location }}>Đăng nhập</Link> để xem báo giá chính xác theo ngày.</p>
+              <p className="cd-login-hint"><Link to="/login" state={loginState}>Đăng nhập</Link> để xem báo giá chính xác theo ngày.</p>
             )}
 
-            <button type="button" className="btn btn-primary cd-book-btn" disabled={isAuthenticated && !bookable} onClick={book}>
-              {!isAuthenticated ? 'Đăng nhập để đặt xe' : bookable ? 'Tiếp tục đặt xe' : 'Xe tạm ngưng cho thuê'}
+            <button type="button" className="btn btn-primary cd-book-btn" disabled={!bookable || !!dateError || (isAuthenticated && ranges === null)} onClick={book}>
+              {!bookable ? 'Xe chưa sẵn sàng cho thuê' : isAuthenticated ? 'Tiếp tục đặt xe' : 'Đăng nhập để đặt xe'}
             </button>
-            <p className="cd-small">Chưa trừ tiền. Bạn xác nhận chi tiết ở bước sau.</p>
+            <p className="cd-small">{bookable ? 'Chưa trừ tiền. Bạn xác nhận chi tiết ở bước sau.' : <Link to="/cars?status=SanSang">Xem xe sẵn sàng cho thuê</Link>}</p>
           </div>
         </aside>
       </div>

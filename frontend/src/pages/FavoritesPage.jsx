@@ -7,27 +7,33 @@ import useFavorites from '../auth/FavoritesContext';
 
 /** Danh sách xe yêu thích của tài khoản đang đăng nhập. Bỏ tim trên thẻ thì xe biến mất khỏi danh sách. */
 const FavoritesPage = () => {
-  const { ids } = useFavorites();
+  const { ids, ready, loadFailed } = useFavorites();
   const [cars, setCars] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    axiosClient.get('/favorites')
+    setError('');
+    setLoading(true);
+    const controller = new AbortController();
+    axiosClient.get('/favorites', { signal: controller.signal })
       .then((res) => setCars(res.data || []))
-      .catch(() => setError('Không tải được danh sách yêu thích.'))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => { if (!controller.signal.aborted) setError('Không tải được danh sách yêu thích.'); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [attempt]);
 
-  const shown = cars.filter((c) => ids.has(c.Id));
+  const shown = loadFailed ? cars : cars.filter((c) => ids.has(c.Id));
 
   return (
     <div className="page-container">
       <h1 className="page-title">Xe yêu thích</h1>
       <p className="text-muted" style={{ marginBottom: 20 }}>Lưu lại những chiếc xe bạn quan tâm để đặt nhanh lần sau.</p>
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
-      {loading ? (
-        <div className="loading-spinner" />
+      {error ? (
+        <div className="alert alert-error" role="alert">{error} <button className="link-btn" onClick={() => setAttempt(n => n + 1)}>Thử lại</button></div>
+      ) : loading || (!ready && !loadFailed) ? (
+        <p role="status">Đang tải xe yêu thích…</p>
       ) : shown.length ? (
         <div className="car-grid">{shown.map((c) => <CarCard key={c.Id} car={c} />)}</div>
       ) : (

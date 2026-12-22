@@ -40,7 +40,7 @@ const LoginPage = () => {
     } catch (err) {
       const { status, code, message } = parseApiError(err);
       if (code === 'EMAIL_NOT_VERIFIED') {
-        navigate('/verify-email', { state: { email: email.trim(), message } });
+        navigate('/verify-email', { state: { email: email.trim(), message, from: location.state?.from } });
         return;
       }
       if (status === 401) setFieldErrors({ password: 'Email hoặc mật khẩu không đúng. Vui lòng thử lại.' });

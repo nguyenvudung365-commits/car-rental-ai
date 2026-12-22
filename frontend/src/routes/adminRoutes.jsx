@@ -1,20 +1,20 @@
-import React from 'react';
-import AdminBookingsPage from '../pages/admin/AdminBookingsPage';
-import AdminReturnPage from '../pages/admin/AdminReturnPage';
-import AdminCarsPage from '../pages/admin/AdminCarsPage';
-import AdminReportsPage from '../pages/admin/AdminReportsPage';
-import AdminUsersPage from '../pages/admin/AdminUsersPage';
-import AdminAuditLogsPage from '../pages/admin/AdminAuditLogsPage';
-import AdminBlacklistPage from '../pages/admin/AdminBlacklistPage';
-import AdminDocumentsPage from '../pages/admin/AdminDocumentsPage';
-import AdminCustomersPage from '../pages/admin/AdminCustomersPage';
-import AdminCustomerDetailPage from '../pages/admin/AdminCustomerDetailPage';
-import AdminHandoverPage from '../pages/admin/AdminHandoverPage';
-import AdminPricingPage from '../pages/admin/AdminPricingPage';
+import React, { lazy } from 'react';
 
-import AdminDashboardPage from '../pages/admin/AdminDashboardPage';
-import AdminCalendarPage from '../pages/admin/AdminCalendarPage';
-import AdminMaintenancePage from '../pages/admin/AdminMaintenancePage';
+const AdminBookingsPage = lazy(() => import('../pages/admin/AdminBookingsPage'));
+const AdminReturnPage = lazy(() => import('../pages/admin/AdminReturnPage'));
+const AdminCarsPage = lazy(() => import('../pages/admin/AdminCarsPage'));
+const AdminReportsPage = lazy(() => import('../pages/admin/AdminReportsPage'));
+const AdminUsersPage = lazy(() => import('../pages/admin/AdminUsersPage'));
+const AdminAuditLogsPage = lazy(() => import('../pages/admin/AdminAuditLogsPage'));
+const AdminBlacklistPage = lazy(() => import('../pages/admin/AdminBlacklistPage'));
+const AdminDocumentsPage = lazy(() => import('../pages/admin/AdminDocumentsPage'));
+const AdminCustomersPage = lazy(() => import('../pages/admin/AdminCustomersPage'));
+const AdminCustomerDetailPage = lazy(() => import('../pages/admin/AdminCustomerDetailPage'));
+const AdminHandoverPage = lazy(() => import('../pages/admin/AdminHandoverPage'));
+const AdminPricingPage = lazy(() => import('../pages/admin/AdminPricingPage'));
+const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'));
+const AdminCalendarPage = lazy(() => import('../pages/admin/AdminCalendarPage'));
+const AdminMaintenancePage = lazy(() => import('../pages/admin/AdminMaintenancePage'));
 
 export const adminRoutes = [
   { path: '/admin', element: <AdminDashboardPage />, roles: ['Staff', 'Admin'] },

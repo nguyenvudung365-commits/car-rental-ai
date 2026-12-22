@@ -1,9 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import CarImportModal from '../../components/CarImportModal';
+import Modal from '../../components/Modal';
 import axiosClient from '../../api/axiosClient';
 import { carTypeLabel, carStatusLabel, normalizeCarType, normalizeCarStatus, normalizeTransmission, normalizeFuelType, TRANSMISSIONS, FUEL_TYPES, transmissionLabel, fuelLabel } from '../../utils/carLabels';
 import CarImagesManager from '../../components/CarImagesManager';
 import useAuth from '../../auth/AuthContext';
+import { card, th, td, apiMessage } from '../../utils/adminUi';
+import '../../styles/fleet.css';
 
 /**
  * Trang Quản lý xe cho Admin/Staff (CRAI-36)
@@ -31,12 +34,13 @@ const EMPTY_FORM = {
   manufactureYear: '',
   branchId: '',
   pricePerHour: '',
+  securityDeposit: '',
 };
 
-const card = { backgroundColor: '#fff', borderRadius: '10px', padding: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.08)' };
-const input = { width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '0.95rem' };
-const th = { textAlign: 'left', padding: '10px', borderBottom: '1px solid #e5e7eb', fontSize: '0.85rem', color: '#6b7280' };
-const td = { padding: '10px', borderBottom: '1px solid #f3f4f6', fontSize: '0.92rem' };
+const reveal = (target, block = 'start') => {
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block, behavior: 'instant' });
+};
 
 const AdminCarsPage = () => {
   const isAdmin = useAuth?.()?.user?.role === 'Admin';
@@ -44,19 +48,34 @@ const AdminCarsPage = () => {
   const [branches, setBranches] = useState([]);
   useEffect(() => { axiosClient.get('/branches').then((r) => setBranches(r.data || [])).catch(() => setBranches([])); }, []);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const pageSize = 10;
 
   const [form, setForm] = useState(EMPTY_FORM);
-  const [editingId, setEditingId] = useState(null);
-  const [showForm, setShowForm] = useState(false);
+  const [editor, setEditor] = useState(null);
+  const editingId = editor?.id;
+  const formRef = useRef(null);
+  const imagesRef = useRef(null);
+  const addRef = useRef(null);
+  const feedbackRef = useRef(null);
   const [showImport, setShowImport] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [pending, setPending] = useState(null);
+  const [approving, setApproving] = useState(null);
+  const [approvalError, setApprovalError] = useState('');
 
   const [notification, setNotification] = useState(null);
   const [error, setError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
+
+  useLayoutEffect(() => {
+    if (editor) reveal(editor.images ? imagesRef.current : formRef.current);
+  }, [editor]);
+
+  useEffect(() => {
+    if (notification || error) reveal(feedbackRef.current);
+  }, [notification, error]);
 
   useEffect(() => {
     if (!notification) return undefined;
@@ -66,13 +85,14 @@ const AdminCarsPage = () => {
 
   const fetchCars = useCallback(async () => {
     try {
+      setListError('');
       setLoading(true);
       const response = await axiosClient.get('/cars', { params: { page, pageSize } });
       setCars(response.data?.items || []);
       setTotal(response.data?.total || 0);
     } catch (err) {
       console.error('Lỗi khi tải danh sách xe:', err);
-      setError('Không thể tải danh sách xe. Vui lòng thử lại!');
+      setListError('Không thể tải danh sách xe.');
     } finally {
       setLoading(false);
     }
@@ -83,15 +103,19 @@ const AdminCarsPage = () => {
   }, [fetchCars]);
 
   const openCreate = () => {
-    setEditingId(null);
+    setEditor({});
     setForm(EMPTY_FORM);
-    setShowForm(true);
+    setNotification(null);
     setError(null);
     setFieldErrors({});
   };
 
-  const openEdit = (car) => {
-    setEditingId(car.Id ?? car.id);
+  const openEdit = (car, trigger, images = false) => {
+    const id = car.Id ?? car.id;
+    setEditor({ id, trigger, images, plate: car.LicensePlate ?? car.licensePlate });
+    setNotification(null);
+    setError(null);
+    if (editingId === id) return;
     setForm({
       carType: normalizeCarType(car.CarType ?? car.carType),
       brand: car.Brand ?? car.brand ?? '',
@@ -106,17 +130,17 @@ const AdminCarsPage = () => {
       transmission: normalizeTransmission(car.Transmission ?? car.transmission),
       fuelType: normalizeFuelType(car.FuelType ?? car.fuelType),
       manufactureYear: car.ManufactureYear ?? car.manufactureYear ?? '',
-      branchId: car.BranchId ?? '',
-      pricePerHour: car.PricePerHour ?? '',
+      branchId: car.BranchId ?? car.branchId ?? '',
+      pricePerHour: car.PricePerHour ?? car.pricePerHour ?? '',
+      securityDeposit: car.SecurityDeposit ?? car.securityDeposit ?? '',
     });
-    setShowForm(true);
-    setError(null);
     setFieldErrors({});
   };
 
-  const closeForm = () => {
-    setShowForm(false);
-    setEditingId(null);
+  const cancelEdit = () => {
+    setEditor(null);
+    setError(null);
+    requestAnimationFrame(() => reveal(editor.trigger?.isConnected ? editor.trigger : addRef.current, 'center'));
   };
 
   const setField = (name) => (e) => {
@@ -124,11 +148,19 @@ const AdminCarsPage = () => {
     setFieldErrors((f) => ({ ...f, [name]: '' }));
   };
 
-  const blurField = (name) => () => setFieldErrors((f) => ({ ...f, [name]: validate()[name] || '' }));
-
-  const inputStyle = (name) => (fieldErrors[name] ? { ...input, borderColor: '#dc2626' } : input);
+  const field = (name) => ({
+    name, value: form[name], onChange: setField(name),
+    onBlur: () => setFieldErrors((f) => ({ ...f, [name]: validate()[name] || '' })),
+    'aria-invalid': Boolean(fieldErrors[name]),
+    'aria-describedby': fieldErrors[name] ? `error-${name}` : undefined,
+  });
   const fieldError = (name) =>
-    fieldErrors[name] ? <span role="alert" style={{ display: 'block', color: '#dc2626', fontSize: '0.8rem', marginTop: 2 }}>{fieldErrors[name]}</span> : null;
+    fieldErrors[name] ? <span id={`error-${name}`} role="alert" className="field-error">{fieldErrors[name]}</span> : null;
+
+  const showErrors = (errors) => {
+    setFieldErrors(errors);
+    requestAnimationFrame(() => reveal(formRef.current?.querySelector('[aria-invalid="true"]'), 'center'));
+  };
 
   const validate = () => {
     const e = {};
@@ -140,19 +172,21 @@ const AdminCarsPage = () => {
     if (!Number.isInteger(Number(form.seats)) || Number(form.seats) < 1 || Number(form.seats) > 16) e.seats = 'Số chỗ phải từ 1 đến 16.';
     if (!Number.isInteger(Number(form.carAgeYears)) || Number(form.carAgeYears) < 0 || Number(form.carAgeYears) > 50) e.carAgeYears = 'Tuổi xe phải từ 0 đến 50.';
     if (!(Number(form.basePricePerDay) >= 1)) e.basePricePerDay = 'Giá thuê gốc mỗi ngày phải lớn hơn 0.';
+    if (isAdmin && form.pricePerHour !== '' && !(form.pricePerHour >= 1 && form.pricePerHour <= 100000000)) e.pricePerHour = 'Giá giờ phải từ 1 đến 100.000.000 VNĐ.';
+    if (isAdmin && form.securityDeposit !== '' && !(form.securityDeposit >= 0 && form.securityDeposit <= 1000000000)) e.securityDeposit = 'Tiền cọc phải từ 0 đến 1.000.000.000 VNĐ.';
+    if (isAdmin && form.overridePrice !== '' && !(form.overridePrice >= 1)) e.overridePrice = 'Giá ghi đè phải lớn hơn 0.';
     const y = Number(form.manufactureYear);
     if (form.manufactureYear !== '' && (!Number.isInteger(y) || y < 1990 || y > new Date().getFullYear() + 1)) e.manufactureYear = 'Năm sản xuất không hợp lệ.';
     return e;
   };
 
-  const apiMessage = (err, fallback) =>
-    err.response?.data?.message || err.response?.data?.Message || fallback;
-
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (pending) return;
+    setError(null);
     const errors = validate();
-    setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) return;
+    if (Object.keys(errors).length > 0) return showErrors(errors);
+    setFieldErrors({});
 
     // API dùng PascalCase và enum dạng số
     const body = {
@@ -170,11 +204,11 @@ const AdminCarsPage = () => {
       BranchId: form.branchId === '' ? null : Number(form.branchId),
       // Giá giờ chỉ Admin được đặt; Staff gửi null (backend chặn nếu khác giá cũ)
       PricePerHour: isAdmin && form.pricePerHour !== '' ? Number(form.pricePerHour) : null,
+      SecurityDeposit: isAdmin && form.securityDeposit !== '' ? Number(form.securityDeposit) : null,
     };
 
     try {
-      setSaving(true);
-      setError(null);
+      setPending('save');
       if (editingId) {
         await axiosClient.put(`/cars/${editingId}`, {
           ...body,
@@ -185,19 +219,19 @@ const AdminCarsPage = () => {
         await axiosClient.post('/cars', body);
       }
       setNotification(editingId ? 'Đã cập nhật xe.' : isAdmin ? 'Đã thêm xe mới.' : 'Đã gửi xe mới, đang chờ Admin duyệt.');
-      closeForm();
+      setEditor(null);
       await fetchCars();
     } catch (err) {
       console.error('Lỗi khi lưu xe:', err);
       if (err.response?.status === 403) {
         setError(apiMessage(err, 'Bạn không có quyền thực hiện thao tác này.'));
       } else if (err.response?.data?.code === 'PLATE_EXISTS') {
-        setFieldErrors({ licensePlate: apiMessage(err, 'Biển số đã tồn tại.') });
+        showErrors({ licensePlate: apiMessage(err, 'Biển số đã tồn tại.') });
       } else {
         setError(apiMessage(err, 'Không thể lưu xe. Vui lòng thử lại.'));
       }
     } finally {
-      setSaving(false);
+      setPending(null);
     }
   };
 
@@ -205,153 +239,188 @@ const AdminCarsPage = () => {
     const id = car.Id ?? car.id;
     if (!window.confirm(`Xóa xe ${car.Brand ?? car.brand} ${car.Model ?? car.model}?`)) return;
     try {
+      setPending('delete');
+      setNotification(null);
       setError(null);
       await axiosClient.delete(`/cars/${id}`);
+      if (id === editingId) setEditor(null);
       setNotification('Đã xóa xe.');
       if (cars.length === 1 && page > 1) setPage(page - 1);
       else await fetchCars();
     } catch (err) {
       console.error('Lỗi khi xóa xe:', err);
       setError(apiMessage(err, 'Không thể xóa xe (xe đang thuê hoặc đã có đơn).'));
+    } finally {
+      setPending(null);
     }
   };
 
-  const handleApprove = async (car) => {
-    const id = car.Id ?? car.id;
-    const input = window.prompt('Giá thuê gốc / ngày (VNĐ) - để trống để giữ giá đề xuất:', '');
-    if (input === null) return;
+  const handleApprove = async e => {
+    e.preventDefault();
+    const id = approving.Id ?? approving.id;
+    const input = e.currentTarget.elements.price.value;
+    setNotification(null);
     const price = input.trim() === '' ? null : Number(input);
-    if (price !== null && !(price > 0)) { setError('Giá không hợp lệ.'); return; }
     try {
+      setPending('approve');
+      setApprovalError('');
       setError(null);
       await axiosClient.post(`/cars/${id}/approve`, price === null ? {} : { BasePricePerDay: price });
+      setApproving(null);
+      if (id === editingId) setEditor(null);
       setNotification('Đã duyệt xe.');
       await fetchCars();
     } catch (err) {
-      setError(apiMessage(err, 'Không thể duyệt xe.'));
+      setApprovalError(apiMessage(err, 'Không thể duyệt xe.'));
+    } finally {
+      setPending(null);
     }
   };
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '24px 16px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+    <div className="fleet-page">
+      {approving && <Modal title={`Duyệt xe ${approving.LicensePlate}`} onClose={() => setApproving(null)} busy={!!pending}>
+        <p className="sub">{approving.Brand} {approving.Model} · Giá đề xuất: {Number(approving.BasePricePerDay).toLocaleString('vi-VN')} ₫/ngày</p>
+        <form onSubmit={handleApprove}>
+          <label className="form-label">Giá thuê gốc / ngày (VNĐ)
+            <input className="form-input" name="price" type="number" min="1" placeholder="Để trống để giữ giá đề xuất" />
+          </label>
+          {approvalError && <p className="form-error" role="alert">{approvalError}</p>}
+          <div className="cx-modal-actions">
+            <button type="button" className="btn" disabled={!!pending} onClick={() => setApproving(null)}>Hủy</button>
+            <button className="btn btn-primary" disabled={!!pending}>Duyệt xe</button>
+          </div>
+        </form>
+      </Modal>}
+      <div className="fleet-header">
         <div>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: '#111827', margin: 0 }}>Quản Lý Xe</h1>
-          <p style={{ color: '#6b7280', marginTop: '6px', fontSize: '0.95rem' }}>{isAdmin ? 'Thêm, sửa, duyệt và xóa xe trong hệ thống.' : 'Thêm và sửa xe. Xe mới sẽ ở trạng thái Chờ duyệt cho đến khi Admin duyệt.'}</p>
+          <h1>Quản lý xe</h1>
+          <p className="text-muted">{isAdmin ? 'Thêm, sửa, duyệt và xóa xe trong hệ thống.' : 'Thêm và sửa xe. Xe mới sẽ ở trạng thái Chờ duyệt cho đến khi Admin duyệt.'}</p>
         </div>
-        {!showForm && (
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button type="button" className="btn" onClick={() => setShowImport(true)}>Nhập từ Excel</button>
-            <button type="button" className="btn btn-primary" onClick={openCreate}>+ Thêm xe</button>
+        {!editor && (
+          <div className="fleet-actions">
+            <button type="button" className="btn" disabled={!!pending} onClick={() => setShowImport(true)}>Nhập từ Excel</button>
+            <button ref={addRef} type="button" className="btn btn-primary" disabled={!!pending} onClick={openCreate}>+ Thêm xe</button>
           </div>
         )}
         {showImport && <CarImportModal isAdmin={isAdmin} onClose={() => setShowImport(false)} onImported={() => fetchCars()} />}
       </div>
 
-      {notification && (
-        <div style={{ marginBottom: '16px', padding: '12px 16px', borderRadius: '8px', backgroundColor: '#ecfdf5', color: '#065f46', border: '1px solid #a7f3d0' }}>
-          {notification}
-        </div>
-      )}
-      {error && (
-        <div role="alert" style={{ marginBottom: '16px', padding: '12px 16px', borderRadius: '8px', backgroundColor: '#fef2f2', color: '#991b1b', border: '1px solid #fee2e2' }}>
-          {error}
+      {(notification || error) && (
+        <div ref={feedbackRef} tabIndex={-1}>
+          {notification && <div className="alert alert-success" role="status">{notification}</div>}
+          {error && <div className="alert alert-error" role="alert">{error}</div>}
         </div>
       )}
 
-      {showForm && (
-        <form onSubmit={handleSubmit} noValidate style={{ ...card, marginBottom: '24px' }}>
-          <h2 style={{ fontSize: '1.2rem', marginTop: 0 }}>{editingId ? 'Sửa thông tin xe' : 'Thêm xe mới'}</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+      {editor && (
+        <form ref={formRef} tabIndex={-1} aria-labelledby="car-form-title" className="fleet-form" onSubmit={handleSubmit} noValidate style={card}>
+          <h2 id="car-form-title">{editingId ? 'Sửa thông tin xe' : 'Thêm xe mới'}</h2>
+          <fieldset className="fleet-fields" disabled={!!pending}>
             <label>Loại xe
-              <select style={input} value={form.carType} onChange={setField('carType')}>
+              <select value={form.carType} onChange={setField('carType')}>
                 {Object.keys(CAR_TYPES).map((k) => <option key={k} value={k}>{carTypeLabel(k)}</option>)}
               </select>
             </label>
             <label>Hãng
-              <input style={inputStyle('brand')} value={form.brand} onChange={setField('brand')} onBlur={blurField('brand')} required />
+              <input {...field('brand')} required />
               {fieldError('brand')}
             </label>
             <label>Dòng xe
-              <input style={inputStyle('model')} value={form.model} onChange={setField('model')} onBlur={blurField('model')} required />
+              <input {...field('model')} required />
               {fieldError('model')}
             </label>
             <label>Biển số
-              <input style={inputStyle('licensePlate')} value={form.licensePlate} onChange={setField('licensePlate')} onBlur={blurField('licensePlate')} required />
+              <input {...field('licensePlate')} placeholder="51A-123.45" required />
               {fieldError('licensePlate')}
             </label>
             <label>Số chỗ
-              <input style={inputStyle('seats')} type="number" min="1" max="16" value={form.seats} onChange={setField('seats')} onBlur={blurField('seats')} />
+              <input {...field('seats')} type="number" min="1" max="16" />
               {fieldError('seats')}
             </label>
             <label>Tuổi xe (năm)
-              <input style={inputStyle('carAgeYears')} type="number" min="0" max="50" value={form.carAgeYears} onChange={setField('carAgeYears')} onBlur={blurField('carAgeYears')} />
+              <input {...field('carAgeYears')} type="number" min="0" max="50" />
               {fieldError('carAgeYears')}
             </label>
             <label>Chi nhánh
-              <select style={input} value={form.branchId} onChange={setField('branchId')}>
-                <option value="">Chưa gán</option>
+              <select value={form.branchId} onChange={setField('branchId')}>
+                <option value="">{editingId ? 'Giữ nguyên chi nhánh' : 'Chưa gán'}</option>
                 {branches.map((b) => <option key={b.Id} value={b.Id}>{b.Name}</option>)}
               </select>
             </label>
             {isAdmin && (
               <label>Giá thuê theo giờ (VNĐ)
-                <input style={input} type="number" min="1" value={form.pricePerHour ?? ''} onChange={setField('pricePerHour')} placeholder="Để trống = giá ngày chia 8" />
+                <input {...field('pricePerHour')} type="number" min="1" max="100000000" placeholder={editingId ? 'Để trống để giữ giá hiện tại' : 'Để trống nếu chỉ thuê theo ngày'} />
+                {fieldError('pricePerHour')}
+              </label>
+            )}
+            {isAdmin && (
+              <label>Tiền cọc bảo đảm (VNĐ)
+                <input {...field('securityDeposit')} type="number" min="0" max="1000000000" placeholder={editingId ? 'Giữ nguyên nếu để trống' : 'Không yêu cầu cọc'} />
+                {fieldError('securityDeposit')}
               </label>
             )}
             <label>{isAdmin || !editingId ? 'Giá thuê gốc / ngày (VNĐ)' : 'Giá thuê gốc / ngày (chỉ Admin sửa)'}{!isAdmin && !editingId ? ' - giá đề xuất' : ''}
-              <input style={inputStyle('basePricePerDay')} type="number" min="1" value={form.basePricePerDay} onChange={setField('basePricePerDay')} onBlur={blurField('basePricePerDay')} required readOnly={!isAdmin && Boolean(editingId)} />
+              <input {...field('basePricePerDay')} type="number" min="1" required readOnly={!isAdmin && Boolean(editingId)} />
               {fieldError('basePricePerDay')}
             </label>
             {editingId && (
               <label>Giá ghi đè / ngày (VNĐ){isAdmin ? '' : ' (chỉ Admin sửa)'}
-                <input style={input} type="number" min="1" value={form.overridePrice ?? ''} onChange={setField('overridePrice')} readOnly={!isAdmin} placeholder="Để trống = dùng giá gốc" />
+                <input {...field('overridePrice')} type="number" min="1" readOnly={!isAdmin} placeholder="Để trống = dùng giá gốc" />
+                {fieldError('overridePrice')}
               </label>
             )}
             <label>Hộp số
-              <select style={input} value={form.transmission} onChange={setField('transmission')}>
+              <select value={form.transmission} onChange={setField('transmission')}>
                 <option value="">— Chưa rõ —</option>
                 {Object.keys(TRANSMISSIONS).map((k) => <option key={k} value={k}>{transmissionLabel(k)}</option>)}
               </select>
             </label>
             <label>Nhiên liệu
-              <select style={input} value={form.fuelType} onChange={setField('fuelType')}>
+              <select value={form.fuelType} onChange={setField('fuelType')}>
                 <option value="">— Chưa rõ —</option>
                 {Object.keys(FUEL_TYPES).map((k) => <option key={k} value={k}>{fuelLabel(k)}</option>)}
               </select>
             </label>
             <label>Năm sản xuất
-              <input style={inputStyle('manufactureYear')} type="number" min="1990" value={form.manufactureYear} onChange={setField('manufactureYear')} onBlur={blurField('manufactureYear')} />
+              <input {...field('manufactureYear')} type="number" min="1990" />
               {fieldError('manufactureYear')}
             </label>
             {editingId && (
               <label>Trạng thái
-                <select style={input} value={form.status} onChange={setField('status')} disabled={form.status === 'ChoDuyet'}>
+                <select value={form.status} onChange={setField('status')} disabled={form.status === 'ChoDuyet'}>
                   {Object.keys(CAR_STATUSES).filter((k) => k !== 'ChoDuyet' || form.status === 'ChoDuyet').map((k) => <option key={k} value={k}>{carStatusLabel(k)}</option>)}
                 </select>
               </label>
             )}
-          </div>
-          <label style={{ display: 'block', marginTop: '14px' }}>Mô tả
-            <textarea style={input} rows={3} value={form.description} onChange={setField('description')} />
-          </label>
-          {editingId ? <CarImagesManager carId={editingId} /> : <p className="text-muted" style={{ fontSize: '0.85rem', marginTop: 14 }}>Lưu xe xong sẽ thêm được ảnh.</p>}
-          <div style={{ marginTop: '16px', display: 'flex', gap: '10px' }}>
-            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu'}</button>
-            <button type="button" className="btn" onClick={closeForm} disabled={saving}>Hủy</button>
+            <label className="fleet-wide">Mô tả
+              <textarea rows={3} value={form.description} onChange={setField('description')} />
+            </label>
+          </fieldset>
+          {editingId ? (
+            <section ref={imagesRef} tabIndex={-1} className="fleet-images" aria-label={`Ảnh xe ${editor.plate}`}>
+              <p className="text-muted"><strong>{editor.plate}</strong> · Thay đổi ảnh được lưu ngay, kể cả khi hủy sửa xe.</p>
+              <CarImagesManager key={editingId} carId={editingId} />
+            </section>
+          ) : <p className="text-muted mt-3">Lưu xe xong sẽ thêm được ảnh.</p>}
+          <div className="fleet-actions fleet-save">
+            <button type="submit" className="btn btn-primary" disabled={!!pending}>{pending === 'save' ? 'Đang lưu...' : 'Lưu'}</button>
+            <button type="button" className="btn" onClick={cancelEdit} disabled={!!pending}>Hủy</button>
           </div>
         </form>
       )}
 
-      <div style={{ ...card, overflowX: 'auto' }}>
+      <div className="fleet-list" style={card}>
         {loading ? (
-          <p>Đang tải...</p>
+          <p role="status">Đang tải xe…</p>
+        ) : listError ? (
+          <p role="alert" className="form-error">{listError} <button type="button" className="link-btn" onClick={fetchCars}>Thử lại</button></p>
         ) : cars.length === 0 ? (
           <p>Chưa có xe nào.</p>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table className="fleet-table">
             <thead>
               <tr>
                 <th style={th}>Xe</th>
@@ -360,7 +429,7 @@ const AdminCarsPage = () => {
                 <th style={th}>Số chỗ</th>
                 <th style={th}>Giá gốc/ngày</th>
                 <th style={th}>Trạng thái</th>
-                <th style={th}></th>
+                <th style={th}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -368,22 +437,25 @@ const AdminCarsPage = () => {
                 const id = car.Id ?? car.id;
                 return (
                   <tr key={id}>
-                    <td style={td}>{car.Brand ?? car.brand} {car.Model ?? car.model}</td>
-                    <td style={td}>{car.LicensePlate ?? car.licensePlate}</td>
-                    <td style={td}>{carTypeLabel(car.CarType ?? car.carType)}</td>
-                    <td style={td}>{car.Seats ?? car.seats}</td>
-                    <td style={td}>{Number(car.BasePricePerDay ?? car.basePricePerDay).toLocaleString('vi-VN')}đ</td>
-                    <td style={td}>
+                    <td style={td}><strong>{car.Brand ?? car.brand} {car.Model ?? car.model}</strong></td>
+                    <td style={td} data-label="Biển số">{car.LicensePlate ?? car.licensePlate}</td>
+                    <td style={td} data-label="Loại">{carTypeLabel(car.CarType ?? car.carType)}</td>
+                    <td style={td} data-label="Số chỗ">{car.Seats ?? car.seats}</td>
+                    <td style={td} data-label="Giá gốc/ngày">{Number(car.BasePricePerDay ?? car.basePricePerDay).toLocaleString('vi-VN')}đ</td>
+                    <td style={td} data-label="Trạng thái">
                       {normalizeCarStatus(car.Status ?? car.status) === 'ChoDuyet'
                         ? <span style={{ background: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: 999, fontSize: '0.8rem' }}>{carStatusLabel(car.Status ?? car.status)}</span>
                         : carStatusLabel(car.Status ?? car.status)}
                     </td>
-                    <td style={{ ...td, whiteSpace: 'nowrap' }}>
-                      {isAdmin && normalizeCarStatus(car.Status ?? car.status) === 'ChoDuyet' && (
-                        <><button type="button" className="btn btn-primary" onClick={() => handleApprove(car)}>Duyệt</button>{' '}</>
-                      )}
-                      <button type="button" className="btn" onClick={() => openEdit(car)}>Sửa</button>
-                      {isAdmin && <>{' '}<button type="button" className="btn" onClick={() => handleDelete(car)} style={{ color: '#b91c1c' }}>Xóa</button></>}
+                    <td style={td}>
+                      <fieldset className="fleet-actions" disabled={!!pending} aria-label={`Thao tác xe ${car.LicensePlate ?? car.licensePlate}`}>
+                        {isAdmin && normalizeCarStatus(car.Status ?? car.status) === 'ChoDuyet' && (
+                          <button type="button" className="btn btn-primary" onClick={() => { setApprovalError(''); setApproving(car); }}>Duyệt</button>
+                        )}
+                        <button type="button" className="btn" onClick={(e) => openEdit(car, e.currentTarget)}>Sửa</button>
+                        <button type="button" className="btn" onClick={(e) => openEdit(car, e.currentTarget, true)}>Ảnh xe</button>
+                        {isAdmin && <button type="button" className="btn" onClick={() => handleDelete(car)} style={{ color: '#b91c1c' }}>Xóa</button>}
+                      </fieldset>
                     </td>
                   </tr>
                 );
@@ -392,11 +464,11 @@ const AdminCarsPage = () => {
           </table>
         )}
 
-        {totalPages > 1 && (
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', marginTop: '16px', alignItems: 'center' }}>
-            <button type="button" className="btn" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trước</button>
+        {!listError && totalPages > 1 && (
+          <div className="fleet-actions fleet-pagination">
+            <button type="button" className="btn" disabled={!!pending || loading || page <= 1} onClick={() => setPage(page - 1)}>Trước</button>
             <span>Trang {page}/{totalPages}</span>
-            <button type="button" className="btn" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Sau</button>
+            <button type="button" className="btn" disabled={!!pending || loading || page >= totalPages} onClick={() => setPage(page + 1)}>Sau</button>
           </div>
         )}
       </div>

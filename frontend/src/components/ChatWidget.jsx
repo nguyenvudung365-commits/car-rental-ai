@@ -1,38 +1,33 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FiMessageSquare, FiX, FiSend } from 'react-icons/fi';
+import { FiMessageSquare, FiX, FiSend, FiArrowUpRight, FiChevronRight } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
 import { formatCurrency } from '../utils/formatCurrency';
 
 const QUICK_PROMPTS = ['Gia đình 7 người đi Đà Lạt cuối tuần', 'Xe số tự động dưới 700k/ngày', 'Chính sách hủy đơn thế nào?'];
 
-/**
- * Trợ lý Chat AI nổi (ChatWidget)
- * Nút chat nổi cố định ở góc dưới bên phải màn hình.
- * Khi mở, người dùng có thể gửi câu hỏi và nhận câu trả lời từ endpoint POST /chat.
- */
-const ChatWidget = () => {
-  const [isOpen, setIsOpen] = useState(false);
+const ChatWidget = ({ isOpen, setIsOpen }) => {
   const [messages, setMessages] = useState([
     {
       role: 'ai',
-      text: 'Xin chào! Tôi là trợ lý AI của Car Rental. Bạn cần tìm loại xe nào hay cần hỗ trợ gì không? 😊',
+      text: 'Chào bạn! Bạn cần xe mấy chỗ, đi ngày nào và muốn thuê với giá bao nhiêu?',
     },
   ]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const messagesEndRef = useRef(null);
-
-  // Tự động cuộn xuống cuối khi có tin nhắn mới hoặc đang chờ câu trả lời
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const toggleRef = useRef(null);
+  const messagesRef = useRef(null);
+  const closeChat = () => {
+    setIsOpen(false);
+    toggleRef.current?.focus({ preventScroll: true });
   };
 
   useEffect(() => {
-    if (isOpen) {
-      scrollToBottom();
-    }
+    const list = messagesRef.current;
+    if (!list || messages.length === 1) return;
+    // Khi câu trả lời dài hơn khung chat, bắt đầu ở dòng đầu của câu trả lời.
+    list.scrollTop = list.scrollHeight - Math.max(list.clientHeight, list.lastElementChild.offsetHeight + 24);
   }, [messages, loading, isOpen]);
 
   // Xử lý gửi tin nhắn tới API backend
@@ -49,12 +44,6 @@ const ChatWidget = () => {
     setLoading(true);
 
     try {
-      /**
-       * Gửi yêu cầu tới API Chat:
-       * POST /ai/chat
-       * Body: { message: inputText }
-       * Phản hồi mong đợi: { reply: string, isError: boolean }
-       */
       // Gửi kèm 6 lượt gần nhất để trợ lý hiểu ngữ cảnh (bỏ lời chào mặc định).
       const history = messages.slice(1).slice(-6).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }));
       const response = await axiosClient.post('/ai/chat', { message: trimmed, history });
@@ -65,7 +54,7 @@ const ChatWidget = () => {
           ...prev,
           {
             role: 'ai',
-            text: 'AI tạm thời không khả dụng, vui lòng thử lại sau 😊',
+            text: 'Trợ lý AI tạm thời không khả dụng. Bạn vui lòng thử lại sau.',
           },
         ]);
       } else {
@@ -80,7 +69,7 @@ const ChatWidget = () => {
       }
     } catch (error) {
       // Xử lý khi gặp sự cố mạng hoặc server không phản hồi
-      console.error('Lỗi khi gọi API /chat:', error);
+      console.error('Lỗi khi gọi API /ai/chat:', error);
       setMessages((prev) => [
         ...prev,
         {
@@ -94,20 +83,21 @@ const ChatWidget = () => {
   };
 
   return (
-    <aside className="chat-widget-wrapper" aria-label="Hộp thoại trợ lý AI">
+    <aside className="chat-widget-wrapper" aria-label="Hộp thoại trợ lý AI"
+      onKeyDown={e => { if (isOpen && e.key === 'Escape') closeChat(); }}>
       {/* Cửa sổ chat mở rộng */}
       {isOpen && (
-        <div className="chat-window">
+        <div className="chat-window" role="dialog" aria-labelledby="chat-title">
           {/* Tiêu đề cửa sổ chat */}
           <div className="chat-header">
             <div className="chat-header-title">
-              <span className="chat-header-icon">🤖</span>
-              <span>Trợ lý AI Car Rental</span>
+              <img src="/mark.svg" width="36" height="36" alt="" />
+              <span id="chat-title">Trợ lý AI Car Rental</span>
             </div>
             <button
               type="button"
               className="chat-close-btn"
-              onClick={() => setIsOpen(false)}
+              onClick={closeChat}
               aria-label="Đóng hộp chat"
             >
               <FiX size={20} />
@@ -115,7 +105,7 @@ const ChatWidget = () => {
           </div>
 
           {/* Danh sách tin nhắn */}
-          <div className="chat-messages">
+          <div ref={messagesRef} className="chat-messages" role="log" aria-label="Cuộc trò chuyện">
             {messages.map((msg, index) => {
               const isUser = msg.role === 'user';
               return (
@@ -131,6 +121,7 @@ const ChatWidget = () => {
                           <Link key={c.Id} to={`/cars/${c.Id}`} className="chat-car" onClick={() => setIsOpen(false)}>
                             <strong>{c.Name}</strong>
                             <span>{c.Seats} chỗ · {formatCurrency(c.PricePerDay)}/ngày{c.Rating ? ` · ★ ${Number(c.Rating).toFixed(1)}` : ''}</span>
+                            <FiChevronRight aria-hidden="true" />
                           </Link>
                         ))}
                       </div>
@@ -143,7 +134,7 @@ const ChatWidget = () => {
             {/* Hiển thị hiệu ứng tải khi AI đang suy nghĩ */}
             {loading && (
               <div className="chat-message-row message-ai">
-                <div className="message-bubble loading-bubble">
+                <div className="message-bubble loading-bubble" role="status" aria-label="Trợ lý đang trả lời">
                   <span className="typing-dot"></span>
                   <span className="typing-dot"></span>
                   <span className="typing-dot"></span>
@@ -154,18 +145,20 @@ const ChatWidget = () => {
             {messages.length === 1 && !loading && (
               <div className="chat-quick">
                 {QUICK_PROMPTS.map((q) => (
-                  <button key={q} type="button" onClick={() => handleSendMessage(null, q)}>{q}</button>
+                  <button key={q} type="button" onClick={() => handleSendMessage(null, q)}>
+                    {q}<FiArrowUpRight aria-hidden="true" />
+                  </button>
                 ))}
               </div>
             )}
 
-            <div ref={messagesEndRef} />
           </div>
 
           {/* Form nhập nội dung tin nhắn */}
           <form className="chat-input-form" onSubmit={handleSendMessage}>
             <input
               type="text"
+              autoFocus
               className="chat-input"
               placeholder="Hỏi về xe, giá, ngày thuê..."
               maxLength={1000}
@@ -186,9 +179,10 @@ const ChatWidget = () => {
         </div>
       )}
 
-      {/* Nút tròn nổi mở / đóng chat ở góc dưới bên phải */}
       <button
+        ref={toggleRef}
         type="button"
+        aria-expanded={isOpen}
         className={`chat-bubble-toggle ${isOpen ? 'active' : ''}`}
         onClick={() => setIsOpen(!isOpen)}
         aria-label={isOpen ? 'Đóng chat' : 'Mở chat với AI'}

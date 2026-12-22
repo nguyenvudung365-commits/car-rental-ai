@@ -14,13 +14,19 @@ const PaymentResultPage = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    axiosClient.get(`/payments/vnpay/return${search}`)
+    const controller = new AbortController();
+    setResult(null);
+    setError('');
+    axiosClient.get(`/payments/vnpay/return${search}`, { signal: controller.signal })
       .then((res) => setResult(res.data))
-      .catch(() => setError('Không kiểm tra được kết quả thanh toán. Vui lòng xem lại trong Lịch sử thuê.'));
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Không kiểm tra được kết quả thanh toán. Vui lòng xem lại trong Lịch sử thuê.');
+      });
+    return () => controller.abort();
   }, [search]);
 
   if (!result && !error) {
-    return <div className="page-container cd-center" style={{ textAlign: 'center', padding: 80 }}><div className="loading-spinner" /><p>Đang xác nhận giao dịch...</p></div>;
+    return <div className="page-container cd-center" role="status"><div className="loading-spinner" /><p>Đang xác nhận giao dịch...</p></div>;
   }
 
   const pending = result?.ValidSignature && !result.Success && result.ResponseCode === '00';

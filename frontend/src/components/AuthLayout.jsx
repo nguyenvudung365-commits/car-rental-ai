@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { FiTruck, FiTrendingDown, FiShield, FiMessageCircle, FiStar } from 'react-icons/fi';
+import { FiTrendingDown, FiShield, FiMessageCircle, FiStar } from 'react-icons/fi';
 import '../pages/auth.css';
 
 const POINTS = [
@@ -15,7 +15,7 @@ const AuthLayout = ({ title, subtitle, children, footer }) => (
   <div className="auth-page">
     <div className="auth-shell">
       <aside className="auth-brand">
-        <Link to="/" className="auth-logo"><FiTruck aria-hidden="true" /> Car Rental AI</Link>
+        <Link to="/" className="auth-logo"><img src="/mark.svg" width="32" alt="" /> Car Rental AI</Link>
         <h2>Thuê xe tự lái dễ dàng, giá rõ ràng</h2>
         <ul>
           {POINTS.map((p) => (

@@ -46,11 +46,11 @@ const RegisterPage = () => {
     try {
       setLoading(true);
       await register(values.fullName.trim(), values.email.trim(), values.phone.trim(), values.password);
-      navigate('/verify-email', { state: { email: values.email.trim(), sent: true } });
+      navigate('/verify-email', { state: { email: values.email.trim(), sent: true, from: location.state?.from } });
     } catch (err) {
       const { code, message } = parseApiError(err);
       if (code === 'OTP_EMAIL_UNAVAILABLE') {
-        navigate('/verify-email', { state: { email: values.email.trim(), message } });
+        navigate('/verify-email', { state: { email: values.email.trim(), error: message, from: location.state?.from } });
         return;
       }
       if (code === 'EMAIL_EXISTS') setFieldErrors({ email: 'Email này đã được đăng ký. Hãy dùng email khác hoặc đăng nhập.' });

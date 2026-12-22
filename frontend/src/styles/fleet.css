@@ -1,0 +1,101 @@
+.fleet-page { max-width: 1200px; margin: 0 auto; }
+.fleet-header, .fleet-actions, .fleet-feedback { display: flex; align-items: center; gap: 8px; }
+.fleet-header { justify-content: space-between; margin-bottom: 20px; }
+.fleet-header p { margin-top: 6px; font-size: .95rem; }
+.fleet-actions { flex-wrap: wrap; }
+.fleet-page fieldset { border: 0; min-width: 0; }
+.fleet-form, .fleet-list { container-type: inline-size; margin-bottom: 18px; }
+.fleet-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 232px), 1fr));
+  gap: 16px;
+}
+.fleet-fields label {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: end;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: .89rem;
+  font-weight: 700;
+}
+.fleet-fields :is(input, textarea, select) {
+  width: 100%;
+  font-weight: 500;
+  scroll-margin-block: 90px;
+}
+.fleet-fields textarea { resize: vertical; }
+.fleet-fields .field-error { margin: 0; font-weight: 500; }
+.fleet-fields label:has([aria-invalid=true]) { align-self: start; }
+[data-section=admin] .main-content .fleet-fields input[aria-invalid=true] { border-color: #b91c1c; }
+[data-section=admin] .main-content .fleet-fields :is(input[readonly], select:disabled) {
+  color: var(--muted);
+  background: #f2f6f6;
+}
+.fleet-wide { grid-column: 1 / -1; }
+.fleet-schedule { grid-template-columns: 1.8fr 1fr 1fr 1fr; align-items: end; }
+.fleet-schedule .fleet-note { grid-column: 1 / -2; }
+.fleet-save {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  margin-top: 16px;
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.fleet-save button { min-width: 100px; }
+.fleet-images { margin-top: 18px; font-size: .9rem; }
+.fleet-images div:has(> label.btn), .fleet-images img + div { flex-wrap: wrap; align-items: center; gap: 6px; }
+.fleet-images button { min-height: 40px; min-width: 36px; }
+.fleet-images label.btn { position: relative; overflow: hidden; }
+/* Keep the manager's file picker reachable with Tab as well as touch. */
+.fleet-images label.btn input[type=file] {
+  display: block !important;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.fleet-images label:focus-within { outline: 3px solid var(--brand-700); outline-offset: 2px; }
+.fleet-feedback {
+  position: sticky;
+  top: calc(var(--header) + 6px);
+  z-index: 1;
+  justify-content: space-between;
+  box-shadow: var(--shadow-md);
+}
+.fleet-feedback button { flex: none; }
+.fleet-table { width: 100%; border-collapse: collapse; }
+.fleet-table small { color: var(--muted); font-size: .85rem; }
+.fleet-table .fleet-note { overflow-wrap: anywhere; }
+.fleet-table .fleet-actions { width: max-content; }
+.fleet-table button { scroll-margin-top: 100px; }
+.fleet-pagination { justify-content: center; margin-top: 16px; font-size: .9rem; }
+
+@container (max-width: 850px) {
+  .fleet-schedule { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-section=admin] .main-content .fleet-table { display: block; min-width: 0; }
+  .fleet-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fleet-table tbody { display: block; }
+  .fleet-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+  .fleet-table tr + tr { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .fleet-table td { padding: 0 !important; border: 0 !important; overflow-wrap: anywhere; }
+  .fleet-table td:is(:first-child, :last-child, .fleet-note) { grid-column: 1 / -1; }
+  .fleet-table td:first-child { font-size: 1rem !important; color: var(--brand-900); }
+  .fleet-table td:last-child:empty { display: none; }
+  .fleet-table [data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: .8rem; }
+  .fleet-table .fleet-actions { width: 100%; }
+  [data-section=admin] .main-content .fleet-table .btn { min-height: 44px; flex: 1 0 auto; font-size: .88rem; }
+}
+@container (max-width: 500px) {
+  .fleet-schedule { grid-template-columns: minmax(0, 1fr); }
+  .fleet-schedule .fleet-note { grid-column: auto; }
+  .fleet-save button { flex: 1; }
+  [data-section=admin] .main-content .fleet-fields :is(input, select, textarea) { font-size: 1rem; }
+}
+@media (max-width: 640px) {
+  .fleet-header .fleet-actions { width: 100%; }
+  .fleet-header button { flex: 1 0 auto; }
+}

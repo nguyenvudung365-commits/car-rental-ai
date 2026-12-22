@@ -1,5 +1,13 @@
 /* Trang chi tiết xe: cùng dải màu xanh lục và bo góc 16px với trang chủ (home.css). */
 .car-detail { margin-top: -24px; padding-bottom: 48px; }
+.car-detail, .checkout, .booking-receipt { overflow-wrap: anywhere; }
+.car-detail .cd-side, .checkout .booking-car-info > *, .checkout .checkout-options > *, .checkout .form-group { min-width: 0; }
+.checkout .checkout-options { grid-template-columns: minmax(0, 1fr); }
+.checkout .checkout-hours { display: grid; grid-template-columns: minmax(136px, 1.5fr) minmax(78px, 1fr); gap: 10px; }
+.checkout .form-input[aria-invalid="true"] { border-color: var(--danger-color); }
+.checkout .form-error, .checkout .field-error { color: var(--danger-hover); font-size: .9rem; }
+.checkout .booking-rate, .booking-receipt .booking-rate { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: space-between; margin-top: 8px; }
+.booking-receipt .page-title svg, .checkout .checkout-fields h2 svg { flex-shrink: 0; }
 .cd-wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
 .cd-center { text-align: center; padding: 80px 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .cd-warn { color: var(--warning-color); }
@@ -35,7 +43,7 @@
 .cd-policy li { padding-left: 14px; border-left: 3px solid var(--brand-500); }
 
 .cd-side { position: sticky; top: 88px; }
-.cd-price { display: flex; align-items: baseline; gap: 4px; }
+.cd-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
 .cd-price strong { font-size: 1.9rem; color: var(--brand-700); font-weight: 800; }
 .cd-price span { color: var(--muted); }
 .cd-price-note { color: var(--muted); font-size: .82rem; margin-bottom: 16px; }
@@ -46,10 +54,12 @@
 .cd-dates input:focus { outline: none; }
 .cd-dates label:focus-within { background: var(--brand-50); }
 .cd-quote { border-top: 1px dashed var(--line); padding-top: 12px; margin-bottom: 14px; min-height: 40px; }
-.cd-quote .row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: .92rem; color: #374151; }
+.cd-quote .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 4px 0; font-size: .92rem; color: #374151; }
+.cd-quote .row > :last-child { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
 .cd-quote .row.total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; font-size: 1.05rem; color: var(--ink); }
-.cd-quote-error { color: var(--danger-color); font-size: .9rem; }
-.cd-ai-chip { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 600; border-radius: 999px; padding: 4px 10px; margin: 4px 0 8px; background: #f3f4f6; color: #374151; }
+.cd-quote-error { color: var(--danger-hover); font-size: .9rem; margin-bottom: 12px; }
+.cd-ai-chip { display: flex; align-items: center; gap: 9px; font-size: .83rem; font-weight: 650; border-radius: 10px; padding: 10px 12px; margin: 6px 0 10px; background: #f3f4f6; color: #374151; }
+.cd-ai-chip svg { flex: 0 0 16px; height: 16px; }
 .cd-ai-chip.up { background: #fff7ed; color: #9a3412; }
 .cd-ai-chip.down { background: var(--brand-50); color: var(--brand-700); }
 .cd-login-hint { font-size: .9rem; color: #374151; margin-bottom: 14px; }
@@ -74,11 +84,16 @@
 .review-item p { margin-top: 8px; color: #374151; white-space: pre-line; }
 .review-head { display: flex; gap: 10px; align-items: center; }
 .review-meta { font-size: .8rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.car-detail .review-meta { flex-wrap: wrap; }
+.car-detail .review-head .avatar { flex-shrink: 0; }
 .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--brand-100); color: var(--brand-700); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
 
 @media (max-width: 960px) {
-  .cd-grid { grid-template-columns: 1fr; }
+  .cd-grid { grid-template-columns: minmax(0, 1fr); }
   .cd-side { position: static; }
+}
+@media (min-width: 961px) and (max-width: 1100px) {
+  .checkout .checkout-hours { grid-column: 1 / -1; }
 }
 @media (max-width: 480px) {
   .cd-dates { grid-template-columns: 1fr; }

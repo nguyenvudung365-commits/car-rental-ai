@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
+import dayjs from 'dayjs';
 import axiosClient from '../../api/axiosClient';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { downloadFile } from '../../utils/downloadBlob';
@@ -14,19 +15,13 @@ import { downloadFile } from '../../utils/downloadBlob';
  *   + Thống kê: Tổng số xe (totalCars), Tỷ lệ lấp đầy trung bình (avgOccupancyRate)
  *   + Bảng chi tiết tỷ lệ lấp đầy theo từng xe/biển số (byCar)
  */
-const METHOD_LABEL = { 1: 'Tiền mặt', 2: 'Chuyển khoản', 3: 'Thẻ nội địa', 4: 'Ví điện tử', 6: 'Trừ cọc' };
+const METHOD_LABEL = { 1: 'Tiền mặt', 2: 'Chuyển khoản', 3: 'Thẻ nội địa', 4: 'Ví điện tử', 5: 'VNPay', 6: 'Trừ cọc' };
 
 const AdminReportsPage = () => {
-  // Khoảng thời gian lọc báo cáo (mặc định từ ngày đầu năm hoặc 30 ngày trước đến hiện tại)
-  const [fromDate, setFromDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 30);
-    return d.toISOString().split('T')[0];
-  });
-
-  const [toDate, setToDate] = useState(() => {
-    return new Date().toISOString().split('T')[0];
-  });
+  const [fromDate, setFromDate] = useState(() => dayjs().subtract(30, 'day').format('YYYY-MM-DD'));
+  const [toDate, setToDate] = useState(() => dayjs().format('YYYY-MM-DD'));
+  const [revision, setRevision] = useState(0);
+  const invalidRange = !!toDate && fromDate > toDate;
 
   // Tab đang hoạt động: 'revenue' hoặc 'occupancy'
   const [activeTab, setActiveTab] = useState('revenue');
@@ -39,22 +34,25 @@ const AdminReportsPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  /**
-   * Gọi API lấy báo cáo doanh thu
-   * API Endpoint: GET /reports/revenue?from=&to=
-   */
-  const fetchRevenueReport = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await axiosClient.get('/reports/revenue', {
-        params: {
-          from: fromDate || undefined,
-          to: toDate || undefined,
-        },
-      });
-      // API trả PascalCase (TotalRevenue, ByMonth...); chuẩn hóa về camelCase cho phần hiển thị.
-      const d = response.data || {};
+  useEffect(() => {
+    setError(null);
+    setRevenueData(null);
+    setOccupancyData(null);
+    if (invalidRange) { setLoading(false); return; }
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    axiosClient.get(`/reports/${activeTab}`, {
+      signal, params: { from: fromDate || undefined, to: toDate || undefined },
+    }).then(({ data: d }) => {
+      if (activeTab === 'occupancy') {
+        setOccupancyData({
+          totalCars: d.totalCars ?? d.TotalCars ?? 0,
+          avgOccupancyRate: d.avgOccupancyRate ?? d.AvgOccupancyRate ?? 0,
+          byCar: d.byCar ?? d.ByCar ?? [],
+        });
+        return;
+      }
       setRevenueData({
         totalRevenue: d.totalRevenue ?? d.TotalRevenue ?? 0,
         totalBookings: d.totalBookings ?? d.TotalBookings ?? 0,
@@ -69,50 +67,13 @@ const AdminReportsPage = () => {
           payments: m.payments ?? m.Payments ?? 0,
         })),
       });
-    } catch (err) {
-      console.error('Lỗi khi tải báo cáo doanh thu:', err);
-      setError(err.response?.data?.message || 'Không thể tải dữ liệu báo cáo doanh thu.');
-    } finally {
-      setLoading(false);
-    }
-  }, [fromDate, toDate]);
-
-  /**
-   * Gọi API lấy báo cáo tỷ lệ lấp đầy xe
-   * API Endpoint: GET /reports/occupancy?from=&to=
-   */
-  const fetchOccupancyReport = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await axiosClient.get('/reports/occupancy', {
-        params: {
-          from: fromDate || undefined,
-          to: toDate || undefined,
-        },
-      });
-      const d = response.data || {};
-      setOccupancyData({
-        totalCars: d.totalCars ?? d.TotalCars ?? 0,
-        avgOccupancyRate: d.avgOccupancyRate ?? d.AvgOccupancyRate ?? 0,
-        byCar: d.byCar ?? d.ByCar ?? [],
-      });
-    } catch (err) {
-      console.error('Lỗi khi tải báo cáo tỷ lệ lấp đầy:', err);
-      setError(err.response?.data?.message || 'Không thể tải dữ liệu báo cáo tỷ lệ lấp đầy.');
-    } finally {
-      setLoading(false);
-    }
-  }, [fromDate, toDate]);
-
-  // Tự động tải dữ liệu khi tab thay đổi
-  useEffect(() => {
-    if (activeTab === 'revenue') {
-      fetchRevenueReport();
-    } else {
-      fetchOccupancyReport();
-    }
-  }, [activeTab, fetchRevenueReport, fetchOccupancyReport]);
+    }).catch(err => {
+      if (!signal.aborted) setError(err.response?.data?.message || 'Không thể tải báo cáo. Vui lòng thử lại.');
+    }).finally(() => {
+      if (!signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [activeTab, fromDate, toDate, invalidRange, revision]);
 
   // Xuất báo cáo của tab đang xem (GET /reports/{revenue|occupancy}/export?format=)
   const handleExport = async (format) => {
@@ -127,11 +88,7 @@ const AdminReportsPage = () => {
   // Xử lý khi nhấn nút "Xem báo cáo"
   const handleFilterSubmit = (e) => {
     e.preventDefault();
-    if (activeTab === 'revenue') {
-      fetchRevenueReport();
-    } else {
-      fetchOccupancyReport();
-    }
+    setRevision(n => n + 1);
   };
 
   // Định dạng tiền tệ an toàn
@@ -166,7 +123,7 @@ const AdminReportsPage = () => {
       {/* Tiêu đề trang */}
       <div style={{ marginBottom: '24px' }}>
         <h1 style={{ fontSize: '1.75rem', fontWeight: '700', color: '#111827', margin: 0 }}>
-          Báo Cáo & Thống Kê Hoạt Động
+          Báo cáo và thống kê hoạt động
         </h1>
         <p style={{ color: '#6b7280', marginTop: '6px', fontSize: '0.95rem' }}>
           Theo dõi chi tiết hiệu suất doanh thu và hiệu suất khai thác sử dụng đội xe theo thời gian.
@@ -240,13 +197,13 @@ const AdminReportsPage = () => {
             />
           </div>
 
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div className="report-actions">
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || invalidRange}
               style={{
                 padding: '9px 20px',
-                backgroundColor: '#2563eb',
+                backgroundColor: 'var(--brand-700)',
                 color: '#ffffff',
                 borderRadius: '6px',
                 fontWeight: '600',
@@ -260,11 +217,8 @@ const AdminReportsPage = () => {
             <button
               type="button"
               onClick={() => {
-                const d = new Date();
-                const todayStr = d.toISOString().split('T')[0];
-                d.setDate(d.getDate() - 30);
-                setFromDate(d.toISOString().split('T')[0]);
-                setToDate(todayStr);
+                setFromDate(dayjs().subtract(30, 'day').format('YYYY-MM-DD'));
+                setToDate(dayjs().format('YYYY-MM-DD'));
               }}
               style={{
                 padding: '9px 14px',
@@ -279,8 +233,8 @@ const AdminReportsPage = () => {
             >
               30 ngày qua
             </button>
-            <button type="button" onClick={() => handleExport('xlsx')} className="btn">Xuất Excel</button>
-            <button type="button" onClick={() => handleExport('pdf')} className="btn">Xuất PDF</button>
+            <button type="button" disabled={invalidRange || loading} onClick={() => handleExport('xlsx')} className="btn">Xuất Excel</button>
+            <button type="button" disabled={invalidRange || loading} onClick={() => handleExport('pdf')} className="btn">Xuất PDF</button>
           </div>
         </form>
       </div>
@@ -296,44 +250,45 @@ const AdminReportsPage = () => {
       >
         <button
           type="button"
-          onClick={() => setActiveTab('revenue')}
+          aria-pressed={activeTab === 'revenue'} onClick={() => setActiveTab('revenue')}
           style={{
             padding: '12px 24px',
             fontSize: '1rem',
             fontWeight: '600',
-            color: activeTab === 'revenue' ? '#2563eb' : '#6b7280',
-            borderBottom: activeTab === 'revenue' ? '3px solid #2563eb' : '3px solid transparent',
+            color: activeTab === 'revenue' ? 'var(--brand-700)' : 'var(--muted)',
+            borderBottom: activeTab === 'revenue' ? '3px solid var(--brand-700)' : '3px solid transparent',
             marginBottom: '-2px',
             cursor: 'pointer',
             backgroundColor: 'transparent',
             transition: 'color 0.15s, border-color 0.15s',
           }}
         >
-          📈 Doanh Thu
+            Doanh thu
         </button>
 
         <button
           type="button"
-          onClick={() => setActiveTab('occupancy')}
+          aria-pressed={activeTab === 'occupancy'} onClick={() => setActiveTab('occupancy')}
           style={{
             padding: '12px 24px',
             fontSize: '1rem',
             fontWeight: '600',
-            color: activeTab === 'occupancy' ? '#2563eb' : '#6b7280',
-            borderBottom: activeTab === 'occupancy' ? '3px solid #2563eb' : '3px solid transparent',
+            color: activeTab === 'occupancy' ? 'var(--brand-700)' : 'var(--muted)',
+            borderBottom: activeTab === 'occupancy' ? '3px solid var(--brand-700)' : '3px solid transparent',
             marginBottom: '-2px',
             cursor: 'pointer',
             backgroundColor: 'transparent',
             transition: 'color 0.15s, border-color 0.15s',
           }}
         >
-          🚗 Tỷ Lệ Lấp Đầy Đội Xe
+            Tỷ lệ lấp đầy đội xe
         </button>
       </div>
 
       {/* Thông báo lỗi nếu có */}
+      {invalidRange && <p role="alert" className="alert alert-error">Ngày kết thúc phải từ ngày bắt đầu trở đi.</p>}
       {error && (
-        <div
+        <div role="alert"
           style={{
             backgroundColor: '#fef2f2',
             border: '1px solid #fee2e2',
@@ -365,7 +320,7 @@ const AdminReportsPage = () => {
               width: '36px',
               height: '36px',
               border: '3px solid #e5e7eb',
-              borderTopColor: '#2563eb',
+              borderTopColor: 'var(--brand-700)',
               borderRadius: '50%',
               margin: '0 auto 12px',
               animation: 'spin 1s linear infinite',
@@ -373,7 +328,7 @@ const AdminReportsPage = () => {
           />
           <p style={{ margin: 0 }}>Đang tổng hợp dữ liệu báo cáo...</p>
         </div>
-      ) : activeTab === 'revenue' ? (
+      ) : invalidRange || !(activeTab === 'revenue' ? revenueData : occupancyData) ? null : activeTab === 'revenue' ? (
         /* =====================================================================
            TAB 1: BÁO CÁO DOANH THU
            GET /reports/revenue?from=&to=
@@ -383,7 +338,7 @@ const AdminReportsPage = () => {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
               gap: '20px',
               marginBottom: '24px',
             }}
@@ -416,13 +371,13 @@ const AdminReportsPage = () => {
                 borderRadius: '10px',
                 padding: '22px',
                 boxShadow: '0 1px 3px rgba(0, 0, 0, 0.08)',
-                borderLeft: '4px solid #2563eb',
+                borderLeft: '4px solid var(--brand-900)',
               }}
             >
               <div style={{ fontSize: '0.85rem', color: '#6b7280', fontWeight: '600', textTransform: 'uppercase' }}>
                 Tổng Số Đơn Thuê
               </div>
-              <div style={{ fontSize: '1.8rem', fontWeight: '800', color: '#1d4ed8', marginTop: '8px' }}>
+              <div style={{ fontSize: '1.8rem', fontWeight: '800', color: 'var(--brand-900)', marginTop: '8px' }}>
                 {revenueData?.totalBookings || 0}
               </div>
               <div style={{ fontSize: '0.8rem', color: '#9ca3af', marginTop: '4px' }}>
@@ -435,12 +390,12 @@ const AdminReportsPage = () => {
           {revenueData?.byMonth?.length > 0 && (
             <div style={{ backgroundColor: '#ffffff', borderRadius: '10px', padding: '20px', marginBottom: '24px', boxShadow: '0 1px 3px rgba(0, 0, 0, 0.08)' }}>
               <h2 style={{ fontSize: '1.1rem', fontWeight: '600', margin: '0 0 16px' }}>Doanh thu theo tháng</h2>
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: '12px', height: '180px' }}>
+              <div className="report-months" style={{ display: 'flex', alignItems: 'flex-end', gap: '12px', height: '180px' }}>
                 {revenueData.byMonth.map((m) => {
                   const max = Math.max(...revenueData.byMonth.map((x) => x.revenue), 1);
                   return (
                     <div key={m.month} style={{ flex: 1, textAlign: 'center', minWidth: 0 }} title={renderPrice(m.revenue)}>
-                      <div style={{ height: `${Math.max(2, (m.revenue / max) * 140)}px`, background: '#2563eb', borderRadius: '4px 4px 0 0' }} />
+                      <div style={{ height: `${Math.max(2, (m.revenue / max) * 140)}px`, background: 'var(--brand-700)', borderRadius: '8px 8px 0 0' }} />
                       <div style={{ fontSize: '0.75rem', color: '#6b7280', marginTop: '4px' }}>{m.month}</div>
                     </div>
                   );
@@ -478,7 +433,7 @@ const AdminReportsPage = () => {
               </div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <table className="record-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                   <thead>
                     <tr
                       style={{
@@ -514,13 +469,13 @@ const AdminReportsPage = () => {
                           <td style={{ padding: '14px 20px', fontWeight: '600', color: '#1f2937' }}>
                             {item.month}
                           </td>
-                          <td style={{ padding: '14px 20px', fontWeight: '700', color: '#047857' }}>
+                          <td data-label="Doanh thu" style={{ padding: '14px 20px', fontWeight: '700', color: '#047857' }}>
                             {renderPrice(item.revenue)}
                           </td>
-                          <td style={{ padding: '14px 20px', color: '#4b5563' }}>
+                          <td data-label="Số đơn" style={{ padding: '14px 20px', color: '#4b5563' }}>
                             {item.bookings} đơn
                           </td>
-                          <td style={{ padding: '14px 20px', color: '#6b7280' }}>
+                          <td data-label="TB / Đơn" style={{ padding: '14px 20px', color: '#6b7280' }}>
                             {renderPrice(avgPerBooking)}
                           </td>
                         </tr>
@@ -542,7 +497,7 @@ const AdminReportsPage = () => {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
               gap: '20px',
               marginBottom: '24px',
             }}
@@ -611,7 +566,7 @@ const AdminReportsPage = () => {
               </div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <table className="record-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                   <thead>
                     <tr
                       style={{
@@ -634,7 +589,7 @@ const AdminReportsPage = () => {
                       const pctVal = getPercentValue(car.OccupancyRate ?? car.occupancyRate);
                       // Màu sắc thanh biểu đồ dựa theo tỷ lệ lấp đầy
                       const barColor =
-                        pctVal >= 70 ? '#10b981' : pctVal >= 40 ? '#f59e0b' : '#ef4444';
+                        pctVal >= 70 ? 'var(--brand-700)' : pctVal >= 40 ? '#b45f00' : '#c83636';
 
                       return (
                         <tr
@@ -649,7 +604,7 @@ const AdminReportsPage = () => {
                           <td style={{ padding: '14px 20px', fontWeight: '600', color: '#6b7280' }}>
                             #{car.CarId ?? car.carId ?? car.Id ?? car.id}
                           </td>
-                          <td style={{ padding: '14px 20px' }}>
+                          <td data-label="Biển số" style={{ padding: '14px 20px' }}>
                             <span
                               style={{
                                 fontFamily: 'monospace',
@@ -664,7 +619,7 @@ const AdminReportsPage = () => {
                               {car.LicensePlate || car.licensePlate || 'N/A'}
                             </span>
                           </td>
-                          <td style={{ padding: '14px 20px', fontWeight: '700', color: barColor }}>
+                          <td data-label="Tỷ lệ lấp đầy" style={{ padding: '14px 20px', fontWeight: '700', color: barColor }}>
                             {renderPercentage(car.OccupancyRate ?? car.occupancyRate)}
                           </td>
                           <td style={{ padding: '14px 20px' }}>

@@ -1,0 +1,322 @@
+:root {
+  --ink: #142a30;
+  --muted: #52636b;
+  --line: #dae4e4;
+  --brand-900: #103934;
+  --brand-700: #00745f;
+  --brand-500: #0a967b;
+  --brand-100: #daf4ec;
+  --brand-50: #edf9f5;
+  --lime: #cefa96;
+  --primary-color: var(--brand-700);
+  --primary-hover: #005747;
+  --gray-color: var(--muted);
+  --border-radius: 12px;
+  --radius-lg: 18px;
+  --shadow-sm: 0 2px 6px #182f3608;
+  --shadow-md: 0 6px 22px #183f460c;
+  --shadow-lg: 0 12px 34px -8px #15383924;
+  --content: min(1216px, 92%);
+  --header: 76px;
+  accent-color: var(--primary-color);
+  scroll-padding-top: calc(var(--header) + 14px);
+}
+
+body { font-family: 'Manrope Variable', system-ui, sans-serif; background: #f6f8f9; color: var(--ink); }
+h1, h2, h3, .price-value, .logo-text { letter-spacing: -.035em; }
+h1, h2 { text-wrap: balance; line-height: 1.25; }
+button, input, textarea, select { max-width: 100%; min-width: 0; }
+button, a, input, select, textarea { transition: color .18s, background-color .18s, border-color .18s, box-shadow .18s; }
+select, input[type=checkbox], input[type=radio] { cursor: pointer; }
+input:is([type=checkbox], [type=radio]) { width: 18px; height: 18px; vertical-align: middle; }
+button:disabled { cursor: not-allowed; }
+.layout :focus-visible { outline: 3px solid #138a80; outline-offset: 3px; }
+.skip-content { position: fixed; z-index: 2000; top: -100px; background: white; padding: 12px; }
+.skip-content:focus { top: 8px; left: 8px; }
+.text-muted { color: var(--muted); }
+.page-container { width: var(--content); max-width: none; padding: 14px 0 32px; }
+.page-title, .auth-card h1 { color: var(--ink); font-size: clamp(1.55rem, 3vw, 2.15rem); font-weight: 800; }
+.btn { border-radius: 11px; min-height: 44px; padding: 10px 18px; font-weight: 700; gap: 8px; }
+.btn-sm { font-size: .85rem; min-height: 36px; padding: 7px 12px; border-radius: 9px; }
+.btn-primary, .btn-register { background: var(--primary-color); color: white; }
+.btn-register:hover, .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+.btn-secondary, .btn-logout { background: white; border: 1px solid var(--line); color: var(--ink); }
+.btn-secondary:hover:not(:disabled), .btn-login:hover { color: var(--brand-700); border-color: var(--brand-700); background: var(--brand-50); }
+.btn-login { color: var(--ink); border-color: transparent; }
+.form-label, .filter-group label { font-size: .89rem; font-weight: 700; color: #33484f; }
+.form-input, .filter-panel .filter-group :is(input,select), .sort-select select {
+  border-radius: 10px;
+  min-height: 46px;
+  background-color: white;
+  border: 1px solid #b9c9cc;
+  color: var(--ink);
+  padding: 10px 12px;
+  width: 100%;
+}
+.form-input:focus, .filter-panel :is(select,input):focus { border-color: var(--brand-700); box-shadow: 0 0 0 3px #00745f18; }
+.form-input.invalid { border-color: var(--danger-color); }
+.form-input:disabled { background: #edf1f2; }
+.alert, .cx-modal, .modal { border-radius: var(--radius-lg); }
+dialog.cx-modal::backdrop { background: #0a212999; backdrop-filter: blur(4px); }
+html:has(dialog[open]) { overflow: hidden; }
+.cx-modal, .modal { box-shadow: var(--shadow-lg); max-height: 90dvh; overflow: auto; }
+.cx-modal-actions { flex-wrap: wrap; gap: 10px; }
+.cx-modal { padding: clamp(16px, 3vw, 28px); }
+dialog.cx-modal { margin: auto; max-width: 92vw; padding: 0; border: 0; color: var(--ink); overflow-wrap: anywhere; overscroll-behavior: contain; }
+.dialog-panel { padding: clamp(16px, 3vw, 28px); }
+.dialog-heading { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: -6px -6px 10px 0; }
+.dialog-panel .dialog-heading h2 { margin: 0; }
+.dialog-heading button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #f1f6f5; flex-shrink: 0; font-size: 20px; }
+.dialog-heading button:hover { background: var(--brand-100); }
+.dialog-panel .alert { margin-block: 12px; }
+.dialog-panel .btn { min-height: 44px; }
+.stars-input button { min-height: 44px; min-width: 44px; }
+.extension-date { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+.extension-date .form-input { flex: 1 1 155px; }
+.import-modal { width: min(760px, 100%); }
+.main-content input[type=file] { width: 100%; font-size: .9rem; color: var(--muted); }
+.main-content input[type=file]::file-selector-button { font: inherit; font-weight: 700; color: var(--brand-900); background: var(--brand-50); min-height: 44px; border: 1px solid #b7d9cf; border-radius: 9px; margin-right: 10px; cursor: pointer; }
+.payment-modal { width: min(720px, 100%); }
+.payment-form { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(172px,100%),1fr)); }
+.payment-form :is(input,select) { width: 100%; margin-top: 6px; }
+.payment-form label { font-weight: 700; }
+.payment-form button { grid-column: 1/-1; justify-self: end; }
+.payment-modal .dialog-panel > div:has(> div > strong) { background: #f2f7f6; padding: 16px; border-radius: 12px; }
+.payment-modal table td { overflow-wrap: anywhere; }
+.payment-modal td button { padding: 6px 10px; border-radius: 8px; color: var(--brand-700); background: var(--brand-50); white-space: nowrap; }
+.footer { color: var(--muted); padding: 28px 72px; }
+.pagination { flex-wrap: wrap; }
+.pagination button { min-width: 44px; min-height: 44px; }
+.pagination .active:hover:not(:disabled) { color: white; }
+@media (max-width: 460px) {
+  .pagination li:has(.pagination-num:not(.active)) { display: none; }
+  .pagination .active { pointer-events: none; }
+}
+
+/* Shared navigation */
+.navbar { box-shadow: none; border-color: var(--line); }
+.navbar-container { width: var(--content); height: var(--header); margin: auto; }
+.navbar-logo { white-space: nowrap; gap: 10px; }
+.logo-text { font-weight: 800; color: var(--ink); }
+.logo-text b, .user-name:hover { color: var(--brand-700); }
+.navbar-menu { margin-left: clamp(28px, 5vw, 74px); gap: 18px; min-width: 0; }
+.navbar-links { gap: clamp(15px, 2vw, 32px); align-items: center; }
+.navbar-links .navbar-link, .user-name { font-weight: 700; font-size: .94rem; }
+.navbar-link { position: relative; padding: 12px 0; }
+.navbar-link.active::after { content: ''; position: absolute; bottom: 0; inset-inline: 0; height: 3px; border-radius: 4px; background: var(--brand-700); }
+.auth-actions, .user-name { display: flex; align-items: center; gap: 10px; }
+.initial { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; background: var(--brand-100); color: var(--brand-900); border-radius: 50%; }
+.user-name { overflow-wrap: anywhere; }
+.user-name img { object-fit: cover; }
+.profile-summary, .profile-summary > div { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 1101px) {
+  .account-name { max-width: clamp(92px, 12vw, 190px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+.admin-badge { background: var(--brand-50); color: var(--brand-700); white-space: nowrap; font-size: .75rem; }
+.btn-logout { font-size: .84rem; white-space: nowrap; padding-inline: 12px; }
+.operations-menu { display: none; }
+.operations-menu strong { font-size: .75rem; text-transform: uppercase; letter-spacing: .12em; padding: 16px 12px 12px; }
+.operations-menu a { display: flex; align-items: center; padding: 11px 14px; gap: 12px; border-radius: 10px; min-height: 44px; }
+.operations-menu a svg { font-size: 18px; }
+.operations-menu a[aria-current], .operations-menu a:hover { background: var(--brand-50); color: var(--brand-900); }
+
+/* Vehicle catalog */
+.car-list-page .list-head { margin-bottom: 24px; }
+.car-list-page .page-title { margin-bottom: 8px; }
+.filter-panel { padding: 20px; box-shadow: var(--shadow-md); }
+.filter-row { grid-template-columns: repeat(6,minmax(0,1fr)); }
+.filter-panel .filter-group { min-width: 0; }
+.filter-panel .more-toggle { min-height: 46px; background: var(--brand-50); color: var(--brand-700); border-color: #badcd4; }
+.car-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.car-card { position: relative; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-sm); }
+.car-card:hover, .car-card:focus-within { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+.car-card-title { color: var(--ink); font-size: 1.2rem; line-height: 1.32; overflow-wrap: anywhere; font-weight: 800; }
+.car-card-title a::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.car-card:has(a:focus-visible) { outline: 3px solid var(--primary-color); }
+.car-card .fav-btn-floating { z-index: 2; width: 44px; height: 44px; }
+.fav-btn:not(.is-active) { color: #54616a; }
+.car-card-image-wrapper { aspect-ratio: 1.94; height: auto; }
+.car-card-placeholder, .gallery-placeholder-box, .gallery-main-placeholder, .booking-car-info .vehicle-art {
+  background: linear-gradient(160deg, #e5f0ee, #f3f7f5 68%, #e1eae9);
+}
+.car-card:nth-child(3n+2) .car-card-placeholder { background: linear-gradient(155deg, #e4ebf5, #f5f6fa 70%, #dfe5ef); }
+.car-card:nth-child(3n) .car-card-placeholder { background: linear-gradient(155deg, #f3ede2, #fcf8f0 70%, #ebe6de); }
+.vehicle-art { display: block; width: 100%; max-height: 100%; }
+.car-card-placeholder .vehicle-art { width: 79%; margin-top: 4%; }
+.car-card-placeholder small { position: absolute; left: 14px; bottom: 9px; color: var(--muted); font-size: .75rem; }
+.car-card-body { padding: 20px; gap: 10px; }
+.car-card-specs-row { gap: 8px 16px; margin: 0; font-size: .87rem; }
+.car-card-specs-row svg { color: var(--brand-700); font-size: 16px; }
+.car-type-badge { color: #415860; background: #eff3f5; text-transform: none; line-height: 1.3; }
+.car-card-footer { flex-wrap: wrap; gap: 8px; border-color: var(--line); padding-top: 16px; margin-top: auto; }
+.price-value, .cd-price strong { color: var(--brand-700); font-size: 1.28rem; font-weight: 800; }
+.status-badge { font-size: .78rem; font-weight: 700; padding: 5px 10px; }
+.status-available { color: #00614f; background: var(--brand-100); }
+.status-rented { color: #814300; background: #fff0d4; }
+.car-detail .cd-wrap { width: var(--content); padding: 0; max-width: none; }
+.cd-hero { background: transparent; color: var(--ink); padding-top: 30px; }
+.cd-rating, .cd-breadcrumb { color: var(--muted); }
+.cd-status { background: white; border-color: var(--line); color: var(--ink); }
+.cd-eyebrow, .cd-breadcrumb a { color: var(--brand-700); font-weight: 700; }
+.cd-card { padding: clamp(16px, 2vw, 28px); }
+.cd-card.cd-gallery { padding: 10px; overflow: hidden; }
+.cd-specs li { background: #f5f8f8; border: 0; }
+.cd-side { top: calc(var(--header) + 20px); }
+.cd-side .cd-price strong { font-size: 2rem; }
+.cd-dates label { min-width: 0; padding: 8px; }
+.cd-dates input { width: 100%; font-size: .87rem; min-height: 40px; }
+.cd-gallery .gallery-placeholder-box, .cd-gallery .gallery-main-placeholder { height: auto; padding: 24px; border-radius: 14px; }
+.cd-gallery .vehicle-art { width: 88%; margin: auto; }
+
+/* Sign-in, registration and OTP */
+.auth-page { background: none; }
+.auth-shell { box-shadow: var(--shadow-lg); max-width: 1040px; }
+.auth-brand { background: linear-gradient(#0b292ce6, #14383250 46%, #0b292cf5 78%), url('/mountain-road.webp') 68% center / cover; }
+.auth-card { align-self: center; padding: clamp(24px, 4vw, 54px); }
+.auth-brand h2 { font-size: clamp(1.65rem, 3vw, 2.3rem); }
+.auth-brand ul { padding-top: 110px; }
+.auth-brand li span { color: var(--lime); background: #0b2e2caa; }
+.auth-card .auth-submit { margin-top: 14px; }
+
+/* Booking */
+.checkout { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(315px,1fr); gap: 0 26px; grid-template-rows: auto 1fr; align-items: start; }
+.checkout-fields, .checkout .booking-summary, .checkout-total {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: clamp(18px, 2.4vw, 32px);
+  min-width: 0;
+}
+.checkout-fields { grid-area: 1 / 1 / 3; }
+.checkout-fields h2 { display: flex; gap: 12px; align-items: center; font-size: 1.22rem; margin-bottom: 20px; }
+.checkout-fields h2:not(:first-child) { margin-top: 12px; padding-top: 24px; border-top: 1px solid var(--line); }
+.checkout-fields svg, .booking-receipt svg { color: var(--brand-700); }
+.checkout-dates { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.checkout-options { display: grid; gap: 10px; }
+.checkout-options label { display: grid; gap: 6px; font-size: .9rem; font-weight: 650; }
+.checkout-options label:has([type=checkbox]) { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 14px; cursor: pointer; }
+.checkout-options label:has(input:checked) { border-color: var(--brand-500); background: var(--brand-50); }
+.checkout .booking-summary { margin: 0; border-radius: 18px 18px 0 0; border-bottom: 0; padding-bottom: 0; }
+.checkout .booking-car-info { display: grid; gap: 18px; text-align: left; }
+.booking-car-info figure { margin: 0; }
+.booking-car-info figcaption { color: var(--muted); font-size: .75rem; text-align: center; }
+.booking-car-info img, .booking-car-info .vehicle-art { width: 100%; aspect-ratio: 2; object-fit: cover; border-radius: 14px; }
+.checkout-total { border-top: 0; border-radius: 0 0 18px 18px; }
+.checkout-total .price-compare { margin: 0 0 16px; font-size: .91rem; background: #f6f9f8; padding: 16px; border-radius: 14px; }
+.estimate-price { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 10px 0; padding: 10px; background: var(--brand-100); color: var(--brand-900); border-radius: 9px; }
+.checkout-total .btn { min-height: 50px; margin-top: 10px; }
+.booking-receipt, .booking-receipt > div { max-width: 500px; margin-inline: auto; }
+.booking-receipt h1 { display: flex; gap: 12px; align-items: center; }
+.history-filters, .profile-form { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px; }
+.history-filters { grid-template-columns: repeat(3, minmax(0,1fr)); margin-bottom: 24px; }
+.history-filters label, .profile-form label { min-width: 0; display: grid; gap: 7px; font-size: .88rem; font-weight: 700; }
+.history-filters .form-input, .profile-form input { width: 100%; font-weight: 500; font-size: .97rem; }
+.profile-form button { grid-column: -2 / -1; justify-self: end; min-width: 128px; }
+.profile-address { grid-column: 1 / -1; }
+.profile-summary {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  border-radius: 20px;
+  background: var(--brand-900);
+  color: white;
+  padding: 26px;
+  margin-bottom: 18px;
+  line-height: 1.8;
+}
+.profile-summary .initial { width: 72px; height: 72px; background: var(--lime); font-size: 1.7rem; font-weight: 800; }
+.profile-summary h1 { margin-bottom: 6px !important; }
+.profile-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 24px 0 14px; }
+.profile-tabs button { padding: 9px 14px; }
+.chat-widget-wrapper { bottom: max(18px, env(safe-area-inset-bottom)); right: 18px; z-index: 110; }
+.chat-window { border-radius: 20px; width: 400px; height: 560px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 112px); box-shadow: 0 14px 48px #10292c33; }
+.chat-header { background: var(--brand-900); padding: 12px 12px 12px 18px; }
+.chat-header-title { font-size: 1rem; font-weight: 750; gap: 12px; }
+.chat-header-title img { border-radius: 11px; padding: 4px; background: white; }
+.chat-messages { background: #f4f8f7; overscroll-behavior: contain; scrollbar-width: thin; }
+.chat-messages .message-bubble { max-width: 94%; overflow-wrap: anywhere; line-height: 1.6; }
+.message-ai .message-bubble { background: white; color: var(--ink); border: 1px solid var(--line); }
+.message-ai .message-bubble:has(.chat-cars) { max-width: 100%; }
+.chat-cars { gap: 8px; margin-top: 12px; }
+.chat-car { display: grid; grid-template-columns: minmax(0,1fr) auto; background: var(--brand-50); border-color: #c9e6dd; }
+.chat-car strong { color: var(--brand-900); }
+.chat-car svg { grid-area: 1 / 2 / 3; align-self: center; font-size: 18px; color: var(--brand-700); }
+.chat-quick { gap: 9px; }
+.chat-quick button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; background: white; border-color: #bddbd2; font-weight: 650; padding-inline: 12px; }
+.chat-quick svg { flex: 0 0 16px; height: 16px; }
+.chat-input-form { align-items: center; }
+.chat-input { min-height: 44px; border-radius: 14px; font-size: 1rem; }
+.chat-close-btn { display: grid; place-items: center; border-radius: 50%; }
+.chat-close-btn:hover { background: #ffffff1a; }
+.chat-bubble-toggle { box-shadow: 0 6px 20px #006f5960; }
+.chat-close-btn, .chat-send-btn { min-width: 44px; min-height: 44px; }
+
+@media (max-width: 1120px) {
+  :root { --header: 64px; }
+  .navbar-hamburger { display: grid; place-items: center; width: 44px; height: 44px; }
+  .chat-widget-wrapper { inset: 10px calc(4% + 52px) auto auto; }
+  .chat-widget-wrapper .chat-bubble-toggle { width: 44px; height: 44px; box-shadow: none; background: var(--brand-50); color: var(--brand-700); }
+  .chat-widget-wrapper .chat-window { position: fixed; top: calc(var(--header) + 8px); right: 4%; bottom: auto; width: min(380px, 92vw); max-height: calc(100dvh - 88px); }
+  .navbar-logo { font-size: 1.16rem; }
+  .navbar-menu {
+    position: absolute;
+    inset: 100% 0 auto;
+    background: white;
+    padding: 16px 4% 24px;
+    display: none;
+    margin: 0;
+    box-shadow: var(--shadow-lg);
+    overflow-y: auto;
+    max-height: calc(100dvh - var(--header));
+  }
+  .navbar-menu.is-active, .navbar-menu .navbar-links, .operations-menu { display: grid; grid-template-columns: 100%; gap: 3px; }
+  .navbar-menu .navbar-links { position: static; padding: 0; border: 0; box-shadow: none; }
+  .management-entry { display: none; }
+  .navbar-auth { padding-top: 16px; border-top: 1px solid var(--line); }
+  .auth-user-info, .auth-actions { width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
+  .filter-row { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 960px) {
+  .car-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+  .checkout-dates { grid-template-columns: 1fr; gap: 0; }
+}
+@media (max-width: 800px) {
+  .checkout { grid-template-columns: 100%; gap: 16px; }
+  .checkout-fields { grid-area: auto; }
+  .checkout .booking-summary, .checkout-total { border: 1px solid var(--line); padding: 16px; border-radius: 16px; }
+  .checkout .booking-car-info { grid-template-columns: 30% 1fr; gap: 14px; }
+  .checkout .booking-car-info > div { margin: 0 !important; }
+  .booking-car-info h2 { font-size: 1.16rem; }
+  .booking-car-info .price-value { font-size: 1rem; }
+  .booking-car-info .vehicle-art, .booking-car-info img { aspect-ratio: 1.15; }
+  .auth-brand { padding: 24px; gap: 12px; }
+  .auth-brand h2 { font-size: 1.35rem; }
+  .auth-page { padding-block: 20px; }
+  .cd-side { position: static; }
+  .btn-sm { min-height: 44px; }
+}
+@media (max-width: 640px) {
+  .history-filters { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+  .history-filters label:first-child { grid-column: 1 / -1; }
+  .history-filters input.form-input { padding-inline: 6px; font-size: .88rem; }
+  .profile-form { grid-template-columns: minmax(0,1fr); }
+  .profile-form button { width: 100%; }
+  .profile-summary { padding: 18px; gap: 12px; font-size: .9rem; }
+  .profile-summary > div:nth-child(2) { flex-basis: 100% !important; order: 1; }
+  .profile-summary button { margin-left: auto; }
+  .profile-tabs button { padding-inline: 10px; font-size: .86rem; }
+  .main-content { padding-top: 16px; }
+  .car-detail { margin-top: -16px; }
+  .car-grid { grid-template-columns: minmax(0,1fr); }
+  .filter-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .filter-panel { padding: 14px; }
+  .car-card-body { padding: 16px; }
+  .cd-specs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .cd-specs li { flex-wrap: wrap; gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+  .car-card:hover, .type-card:hover, .chat-bubble-toggle:hover { transform: none; }
+}
